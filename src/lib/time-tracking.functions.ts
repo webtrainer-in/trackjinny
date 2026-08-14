@@ -110,7 +110,7 @@ export const getRecentTimeEntries = createServerFn({ method: "GET" })
 
 export const startTimeEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => startEntrySchema.parse(data))
+  .validator((data) => startEntrySchema.parse(data))
   .handler(async ({ context, data }) => {
     // Stop any currently active entry first
     const { data: active } = await context.supabase
