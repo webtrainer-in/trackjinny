@@ -40,7 +40,7 @@ export const getTasks = createServerFn({ method: "GET" })
 
 export const createTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator({ adapter: (data) => taskSchema.parse(data) })
+  .validator((data) => taskSchema.parse(data))
   .handler(async ({ context, data }) => {
     const { data: task, error } = await context.supabase
       .from("tasks")
