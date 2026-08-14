@@ -58,7 +58,7 @@ export const createTask = createServerFn({ method: "POST" })
 
 export const deleteTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => taskIdSchema.parse(data))
+  .validator((data) => taskIdSchema.parse(data))
   .handler(async ({ context, data }) => {
     const { error } = await context.supabase
       .from("tasks")
