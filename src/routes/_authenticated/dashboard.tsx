@@ -88,7 +88,7 @@ function DashboardPage() {
   }, []);
 
   const createTaskMutation = useMutation({
-    mutationFn: createTaskFn,
+    mutationFn: (vars: { name: string }) => createTaskFn({ data: vars }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
       setNewTaskName("");
@@ -96,12 +96,12 @@ function DashboardPage() {
   });
 
   const deleteTaskMutation = useMutation({
-    mutationFn: deleteTaskFn,
+    mutationFn: (vars: { taskId: string }) => deleteTaskFn({ data: vars }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
   });
 
   const startEntryMutation = useMutation({
-    mutationFn: startEntryFn,
+    mutationFn: (vars: { taskId: string }) => startEntryFn({ data: vars }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
       queryClient.invalidateQueries({ queryKey: ["today-summary"] });
@@ -110,7 +110,7 @@ function DashboardPage() {
   });
 
   const stopEntryMutation = useMutation({
-    mutationFn: stopEntryFn,
+    mutationFn: (vars: { entryId: string }) => stopEntryFn({ data: vars }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
       queryClient.invalidateQueries({ queryKey: ["today-summary"] });
