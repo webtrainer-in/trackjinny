@@ -52,7 +52,7 @@ function HistoryPage() {
 
   const entriesQuery = useQuery({
     queryKey: ["recent-entries", range],
-    queryFn: () => fetchEntries({ from, to }),
+    queryFn: () => fetchEntries({ data: { from, to } }),
   });
 
   const grouped = groupByDay(entriesQuery.data ?? []);
