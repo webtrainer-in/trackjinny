@@ -148,7 +148,7 @@ export const startTimeEntry = createServerFn({ method: "POST" })
 
 export const stopTimeEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => stopEntrySchema.parse(data))
+  .validator((data) => stopEntrySchema.parse(data))
   .handler(async ({ context, data }) => {
     const { data: entry, error: fetchError } = await context.supabase
       .from("time_entries")
