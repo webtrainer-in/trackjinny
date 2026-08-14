@@ -1,0 +1,290 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState, useEffect, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  getTasks,
+  createTask,
+  deleteTask,
+  getActiveTimeEntry,
+  startTimeEntry,
+  stopTimeEntry,
+  getTodaySummary,
+} from "@/lib/time-tracking.functions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import {
+  Play,
+  Square,
+  Plus,
+  Trash2,
+  Clock,
+  Calendar,
+  MoreHorizontal,
+} from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { format } from "date-fns";
+
+type TaskRow = Awaited<ReturnType<typeof getTasks>>[number];
+type EntryRow = Awaited<ReturnType<typeof getActiveTimeEntry>>;
+
+export const Route = createFileRoute("/_authenticated/dashboard")({
+  head: () => ({
+    meta: [
+      { title: "Dashboard — Time Tracker" },
+      { name: "description", content: "Track your work hours and manage tasks." },
+    ],
+  }),
+  component: DashboardPage,
+});
+
+function formatDuration(totalSeconds: number) {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${hours}h ${minutes}m ${seconds}s`;
+}
+
+function DashboardPage() {
+  const queryClient = useQueryClient();
+  const [newTaskName, setNewTaskName] = useState("");
+  const [now, setNow] = useState(Date.now());
+
+  const fetchTasks = useServerFn(getTasks);
+  const fetchActiveEntry = useServerFn(getActiveTimeEntry);
+  const fetchTodaySummary = useServerFn(getTodaySummary);
+  const createTaskFn = useServerFn(createTask);
+  const deleteTaskFn = useServerFn(deleteTask);
+  const startEntryFn = useServerFn(startTimeEntry);
+  const stopEntryFn = useServerFn(stopTimeEntry);
+
+  const tasksQuery = useQuery({
+    queryKey: ["tasks"],
+    queryFn: fetchTasks,
+  });
+
+  const activeEntryQuery = useQuery({
+    queryKey: ["active-entry"],
+    queryFn: fetchActiveEntry,
+  });
+
+  const todaySummaryQuery = useQuery({
+    queryKey: ["today-summary"],
+    queryFn: fetchTodaySummary,
+  });
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const createTaskMutation = useMutation({
+    mutationFn: createTaskFn,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      setNewTaskName("");
+    },
+  });
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: deleteTaskFn,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+
+  const startEntryMutation = useMutation({
+    mutationFn: startEntryFn,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+      queryClient.invalidateQueries({ queryKey: ["today-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["recent-entries"] });
+    },
+  });
+
+  const stopEntryMutation = useMutation({
+    mutationFn: stopEntryFn,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+      queryClient.invalidateQueries({ queryKey: ["today-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["recent-entries"] });
+    },
+  });
+
+  const activeDuration = useMemo(() => {
+    if (!activeEntryQuery.data?.started_at) return 0;
+    return Math.round(
+      (now - new Date(activeEntryQuery.data.started_at).getTime()) / 1000,
+    );
+  }, [now, activeEntryQuery.data]);
+
+  function handleCreateTask(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTaskName.trim()) return;
+    createTaskMutation.mutate({ name: newTaskName.trim() });
+  }
+
+  function handleStart(taskId: string) {
+    startEntryMutation.mutate({ taskId });
+  }
+
+  function handleStop() {
+    if (!activeEntryQuery.data?.id) return;
+    stopEntryMutation.mutate({ entryId: activeEntryQuery.data.id });
+  }
+
+  const activeTaskName = activeEntryQuery.data
+    ? (activeEntryQuery.data as unknown as { tasks: { name: string } | null }).tasks?.name ?? "Unknown task"
+    : null;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 p-4 pb-20">
+      <section className="grid gap-4 sm:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Today</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold tracking-tight">
+              {formatDuration(todaySummaryQuery.data?.totalSeconds ?? 0 + activeDuration)}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {todaySummaryQuery.data?.entryCount ?? 0} sessions
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Date</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-2 text-3xl font-bold tracking-tight">
+              <Calendar className="h-6 w-6 text-muted-foreground" />
+              {format(new Date(), "MMM d")}
+            </div>
+            <p className="text-xs text-muted-foreground">{format(new Date(), "EEEE")}</p>
+          </CardContent>
+        </Card>
+      </section>
+
+      {activeEntryQuery.data && (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardContent className="flex items-center justify-between p-4">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Tracking now</p>
+              <h2 className="text-lg font-semibold">{activeTaskName}</h2>
+              <p className="font-mono text-2xl font-bold">{formatDuration(activeDuration)}</p>
+            </div>
+            <Button
+              size="lg"
+              variant="destructive"
+              onClick={handleStop}
+              disabled={stopEntryMutation.isPending}
+              className="h-14 w-14 rounded-full"
+            >
+              <Square className="h-5 w-5 fill-current" />
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Clock className="h-5 w-5" />
+            Tasks
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form onSubmit={handleCreateTask} className="flex gap-2">
+            <Input
+              placeholder="Add a new task..."
+              value={newTaskName}
+              onChange={(e) => setNewTaskName(e.target.value)}
+              className="flex-1"
+            />
+            <Button type="submit" disabled={createTaskMutation.isPending || !newTaskName.trim()}>
+              <Plus className="h-4 w-4" />
+              <span className="ml-2 hidden sm:inline">Add</span>
+            </Button>
+          </form>
+
+          <Separator />
+
+          <div className="space-y-2">
+            {tasksQuery.data?.length === 0 && (
+              <div className="py-8 text-center text-muted-foreground">
+                No tasks yet. Add one above to start tracking.
+              </div>
+            )}
+            {tasksQuery.data?.map((task) => (
+              <TaskRow
+                key={task.id}
+                task={task}
+                isActive={activeEntryQuery.data?.task_id === task.id}
+                onStart={() => handleStart(task.id)}
+                onDelete={() => deleteTaskMutation.mutate({ taskId: task.id })}
+                disabled={startEntryMutation.isPending || stopEntryMutation.isPending}
+              />
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function TaskRow({
+  task,
+  isActive,
+  onStart,
+  onDelete,
+  disabled,
+}: {
+  task: TaskRow;
+  isActive: boolean;
+  onStart: () => void;
+  onDelete: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-accent/50">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p className="truncate font-medium">{task.name}</p>
+          {isActive && <Badge variant="default">Active</Badge>}
+        </div>
+        {task.description && (
+          <p className="truncate text-sm text-muted-foreground">{task.description}</p>
+        )}
+      </div>
+      <div className="ml-2 flex items-center gap-1">
+        {!isActive && (
+          <Button size="icon" variant="ghost" onClick={onStart} disabled={disabled}>
+            <Play className="h-4 w-4" />
+          </Button>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon" variant="ghost">
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  );
+}
