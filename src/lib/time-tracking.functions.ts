@@ -88,7 +88,7 @@ export const getActiveTimeEntry = createServerFn({ method: "GET" })
 
 export const getRecentTimeEntries = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => dateRangeSchema.parse(data))
+  .validator((data) => dateRangeSchema.parse(data))
   .handler(async ({ context, data }) => {
     let query = context.supabase
       .from("time_entries")
