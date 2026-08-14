@@ -40,7 +40,7 @@ export const getTasks = createServerFn({ method: "GET" })
 
 export const createTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => taskSchema.parse(data))
+  .validator((data) => taskSchema.parse(data))
   .handler(async ({ context, data }) => {
     const { data: task, error } = await context.supabase
       .from("tasks")
@@ -58,7 +58,7 @@ export const createTask = createServerFn({ method: "POST" })
 
 export const deleteTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => taskIdSchema.parse(data))
+  .validator((data) => taskIdSchema.parse(data))
   .handler(async ({ context, data }) => {
     const { error } = await context.supabase
       .from("tasks")
@@ -88,7 +88,7 @@ export const getActiveTimeEntry = createServerFn({ method: "GET" })
 
 export const getRecentTimeEntries = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => dateRangeSchema.parse(data))
+  .validator((data) => dateRangeSchema.parse(data))
   .handler(async ({ context, data }) => {
     let query = context.supabase
       .from("time_entries")
@@ -110,7 +110,7 @@ export const getRecentTimeEntries = createServerFn({ method: "GET" })
 
 export const startTimeEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => startEntrySchema.parse(data))
+  .validator((data) => startEntrySchema.parse(data))
   .handler(async ({ context, data }) => {
     // Stop any currently active entry first
     const { data: active } = await context.supabase
@@ -148,7 +148,7 @@ export const startTimeEntry = createServerFn({ method: "POST" })
 
 export const stopTimeEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => stopEntrySchema.parse(data))
+  .validator((data) => stopEntrySchema.parse(data))
   .handler(async ({ context, data }) => {
     const { data: entry, error: fetchError } = await context.supabase
       .from("time_entries")
