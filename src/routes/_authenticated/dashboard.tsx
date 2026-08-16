@@ -283,42 +283,129 @@ function DashboardPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form onSubmit={handleCreateTask} className="flex gap-2">
-            <Input
-              placeholder="Add a new task..."
-              value={newTaskName}
-              onChange={(e) => setNewTaskName(e.target.value)}
-              className="flex-1"
-            />
-            <Button type="submit" disabled={createTaskMutation.isPending || !newTaskName.trim()}>
-              <Plus className="h-4 w-4" />
-              <span className="ml-2 hidden sm:inline">Add</span>
-            </Button>
+          <form onSubmit={handleCreateTask} className="space-y-2">
+            <div className="flex gap-2">
+              <Input
+                placeholder="Add a new task..."
+                value={newTaskName}
+                onChange={(e) => setNewTaskName(e.target.value)}
+                className="flex-1"
+              />
+              <Button type="submit" disabled={createTaskMutation.isPending || !newTaskName.trim()}>
+                <Plus className="h-4 w-4" />
+                <span className="ml-2 hidden sm:inline">Add</span>
+              </Button>
+            </div>
+            <div className="flex gap-2">
+              <Select value={newTaskProject} onValueChange={setNewTaskProject}>
+                <SelectTrigger className="flex-1">
+                  <SelectValue placeholder="No project" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_PROJECT}>No project</SelectItem>
+                  {projects.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowProjectForm((v) => !v)}
+              >
+                <FolderPlus className="h-4 w-4" />
+                <span className="ml-2 hidden sm:inline">Project</span>
+              </Button>
+            </div>
           </form>
+
+          {showProjectForm && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newProjectName.trim()) return;
+                createProjectMutation.mutate({ name: newProjectName.trim() });
+              }}
+              className="flex gap-2"
+            >
+              <Input
+                placeholder="New project name..."
+                value={newProjectName}
+                onChange={(e) => setNewProjectName(e.target.value)}
+                className="flex-1"
+              />
+              <Button
+                type="submit"
+                disabled={createProjectMutation.isPending || !newProjectName.trim()}
+              >
+                Create
+              </Button>
+            </form>
+          )}
 
           <Separator />
 
-          <div className="space-y-2">
-            {tasksQuery.data?.length === 0 && (
+          <div className="space-y-6">
+            {tasks.length === 0 && (
               <div className="py-8 text-center text-muted-foreground">
                 No tasks yet. Add one above to start tracking.
               </div>
             )}
-            {tasksQuery.data?.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                isActive={activeEntryQuery.data?.task_id === task.id}
-                totalSeconds={
-                  (taskTotalsQuery.data?.[task.id]?.totalSeconds ?? 0) +
-                  (activeEntryQuery.data?.task_id === task.id ? 0 : 0)
-                }
-                entryCount={taskTotalsQuery.data?.[task.id]?.entryCount ?? 0}
-                onStart={() => handleStart(task.id)}
-                onDelete={() => deleteTaskMutation.mutate({ taskId: task.id })}
-                disabled={startEntryMutation.isPending || stopEntryMutation.isPending}
-              />
-            ))}
+            {groups.map((group) => {
+              const groupSeconds = group.tasks.reduce(
+                (sum, t) => sum + (taskTotalsQuery.data?.[t.id]?.totalSeconds ?? 0),
+                0,
+              );
+              return (
+                <div key={group.project?.id ?? "ungrouped"} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Folder className="h-4 w-4 text-muted-foreground" />
+                      <h3 className="text-sm font-semibold">
+                        {group.project?.name ?? "No project"}
+                      </h3>
+                      <span className="text-xs text-muted-foreground">
+                        {formatDuration(groupSeconds)}
+                      </span>
+                    </div>
+                    {group.project && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() =>
+                          deleteProjectMutation.mutate({ projectId: group.project!.id })
+                        }
+                        aria-label={`Delete project ${group.project.name}`}
+                      >
+                        <Trash2 className="h-4 w-4 text-muted-foreground" />
+                      </Button>
+                    )}
+                  </div>
+                  {group.tasks.length === 0 ? (
+                    <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                      No tasks in this project yet.
+                    </p>
+                  ) : (
+                    group.tasks.map((task) => (
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        projects={projects}
+                        isActive={activeEntryQuery.data?.task_id === task.id}
+                        totalSeconds={taskTotalsQuery.data?.[task.id]?.totalSeconds ?? 0}
+                        entryCount={taskTotalsQuery.data?.[task.id]?.entryCount ?? 0}
+                        onStart={() => handleStart(task.id)}
+                        onDelete={() => deleteTaskMutation.mutate({ taskId: task.id })}
+                        onMove={(projectId) => moveTaskMutation.mutate({ taskId: task.id, projectId })}
+                        disabled={startEntryMutation.isPending || stopEntryMutation.isPending}
+                      />
+                    ))
+                  )}
+                </div>
+              );
+            })}
           </div>
         </CardContent>
       </Card>
@@ -328,19 +415,23 @@ function DashboardPage() {
 
 function TaskRow({
   task,
+  projects,
   isActive,
   totalSeconds,
   entryCount,
   onStart,
   onDelete,
+  onMove,
   disabled,
 }: {
   task: TaskRow;
+  projects: ProjectRow[];
   isActive: boolean;
   totalSeconds: number;
   entryCount: number;
   onStart: () => void;
   onDelete: () => void;
+  onMove: (projectId: string | null) => void;
   disabled: boolean;
 }) {
   return (
@@ -382,6 +473,21 @@ function TaskRow({
                 View details
               </Link>
             </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Folder className="mr-2 h-4 w-4" />
+                Move to project
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem onClick={() => onMove(null)}>No project</DropdownMenuItem>
+                {projects.map((p) => (
+                  <DropdownMenuItem key={p.id} onClick={() => onMove(p.id)}>
+                    {p.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
               <Trash2 className="mr-2 h-4 w-4" />
               Delete
