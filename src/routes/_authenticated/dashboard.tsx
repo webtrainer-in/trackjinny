@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -10,6 +10,7 @@ import {
   startTimeEntry,
   stopTimeEntry,
   getTodaySummary,
+  getTaskTotals,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ import {
   Clock,
   Calendar,
   MoreHorizontal,
+  ListChecks,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -62,6 +64,7 @@ function DashboardPage() {
   const fetchTasks = useServerFn(getTasks);
   const fetchActiveEntry = useServerFn(getActiveTimeEntry);
   const fetchTodaySummary = useServerFn(getTodaySummary);
+  const fetchTaskTotals = useServerFn(getTaskTotals);
   const createTaskFn = useServerFn(createTask);
   const deleteTaskFn = useServerFn(deleteTask);
   const startEntryFn = useServerFn(startTimeEntry);
@@ -80,6 +83,11 @@ function DashboardPage() {
   const todaySummaryQuery = useQuery({
     queryKey: ["today-summary"],
     queryFn: fetchTodaySummary,
+  });
+
+  const taskTotalsQuery = useQuery({
+    queryKey: ["task-totals"],
+    queryFn: fetchTaskTotals,
   });
 
   useEffect(() => {
@@ -106,6 +114,7 @@ function DashboardPage() {
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
       queryClient.invalidateQueries({ queryKey: ["today-summary"] });
       queryClient.invalidateQueries({ queryKey: ["recent-entries"] });
+      queryClient.invalidateQueries({ queryKey: ["task-totals"] });
     },
   });
 
@@ -115,6 +124,7 @@ function DashboardPage() {
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
       queryClient.invalidateQueries({ queryKey: ["today-summary"] });
       queryClient.invalidateQueries({ queryKey: ["recent-entries"] });
+      queryClient.invalidateQueries({ queryKey: ["task-totals"] });
     },
   });
 
@@ -229,6 +239,11 @@ function DashboardPage() {
                 key={task.id}
                 task={task}
                 isActive={activeEntryQuery.data?.task_id === task.id}
+                totalSeconds={
+                  (taskTotalsQuery.data?.[task.id]?.totalSeconds ?? 0) +
+                  (activeEntryQuery.data?.task_id === task.id ? 0 : 0)
+                }
+                entryCount={taskTotalsQuery.data?.[task.id]?.entryCount ?? 0}
                 onStart={() => handleStart(task.id)}
                 onDelete={() => deleteTaskMutation.mutate({ taskId: task.id })}
                 disabled={startEntryMutation.isPending || stopEntryMutation.isPending}
@@ -244,12 +259,16 @@ function DashboardPage() {
 function TaskRow({
   task,
   isActive,
+  totalSeconds,
+  entryCount,
   onStart,
   onDelete,
   disabled,
 }: {
   task: TaskRow;
   isActive: boolean;
+  totalSeconds: number;
+  entryCount: number;
   onStart: () => void;
   onDelete: () => void;
   disabled: boolean;
@@ -258,12 +277,21 @@ function TaskRow({
     <div className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-accent/50">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <p className="truncate font-medium">{task.name}</p>
+          <Link
+            to="/tasks/$taskId"
+            params={{ taskId: task.id }}
+            className="truncate font-medium hover:underline"
+          >
+            {task.name}
+          </Link>
           {isActive && <Badge variant="default">Active</Badge>}
         </div>
         {task.description && (
           <p className="truncate text-sm text-muted-foreground">{task.description}</p>
         )}
+        <p className="mt-1 text-xs text-muted-foreground">
+          Total {formatDuration(totalSeconds)} · {entryCount} session{entryCount === 1 ? "" : "s"}
+        </p>
       </div>
       <div className="ml-2 flex items-center gap-1">
         {!isActive && (
@@ -278,6 +306,12 @@ function TaskRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <Link to="/tasks/$taskId" params={{ taskId: task.id }}>
+                <ListChecks className="mr-2 h-4 w-4" />
+                View details
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
               <Trash2 className="mr-2 h-4 w-4" />
               Delete
