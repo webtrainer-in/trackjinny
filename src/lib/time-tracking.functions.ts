@@ -242,8 +242,8 @@ export const getTaskTotals = createServerFn({ method: "GET" })
   });
 
 export const getTaskDetail = createServerFn({ method: "GET" })
-  .validator((data) => taskIdSchema.parse(data))
   .middleware([requireSupabaseAuth])
+  .validator((data) => taskIdSchema.parse(data))
   .handler(async ({ context, data }) => {
     const { data: task, error: taskError } = await context.supabase
       .from("tasks")
