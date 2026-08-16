@@ -5,6 +5,21 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 const taskSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(500).optional(),
+  projectId: z.string().uuid().nullable().optional(),
+});
+
+const projectSchema = z.object({
+  name: z.string().min(1).max(120),
+  color: z.string().max(30).optional(),
+});
+
+const projectIdSchema = z.object({
+  projectId: z.string().uuid(),
+});
+
+const assignTaskSchema = z.object({
+  taskId: z.string().uuid(),
+  projectId: z.string().uuid().nullable(),
 });
 
 const taskIdSchema = z.object({
@@ -48,12 +63,72 @@ export const createTask = createServerFn({ method: "POST" })
         user_id: context.userId,
         name: data.name,
         description: data.description ?? null,
+        project_id: data.projectId ?? null,
       })
       .select()
       .single();
 
     if (error) throw new Error(error.message);
     return task;
+  });
+
+export const getProjects = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("projects")
+      .select("*")
+      .eq("user_id", context.userId)
+      .order("created_at", { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+
+export const createProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => projectSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { data: project, error } = await context.supabase
+      .from("projects")
+      .insert({
+        user_id: context.userId,
+        name: data.name,
+        color: data.color ?? null,
+      })
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return project;
+  });
+
+export const deleteProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => projectIdSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("projects")
+      .delete()
+      .eq("id", data.projectId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const setTaskProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => assignTaskSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("tasks")
+      .update({ project_id: data.projectId })
+      .eq("id", data.taskId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
   });
 
 export const deleteTask = createServerFn({ method: "POST" })
