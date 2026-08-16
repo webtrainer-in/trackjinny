@@ -11,6 +11,10 @@ import {
   stopTimeEntry,
   getTodaySummary,
   getTaskTotals,
+  getProjects,
+  createProject,
+  deleteProject,
+  setTaskProject,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,11 +37,24 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { format } from "date-fns";
 
 type TaskRow = Awaited<ReturnType<typeof getTasks>>[number];
-type EntryRow = Awaited<ReturnType<typeof getActiveTimeEntry>>;
+type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
+
+const NO_PROJECT = "none";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -59,6 +76,9 @@ function formatDuration(totalSeconds: number) {
 function DashboardPage() {
   const queryClient = useQueryClient();
   const [newTaskName, setNewTaskName] = useState("");
+  const [newTaskProject, setNewTaskProject] = useState<string>(NO_PROJECT);
+  const [newProjectName, setNewProjectName] = useState("");
+  const [showProjectForm, setShowProjectForm] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const fetchTasks = useServerFn(getTasks);
@@ -69,6 +89,10 @@ function DashboardPage() {
   const deleteTaskFn = useServerFn(deleteTask);
   const startEntryFn = useServerFn(startTimeEntry);
   const stopEntryFn = useServerFn(stopTimeEntry);
+  const fetchProjects = useServerFn(getProjects);
+  const createProjectFn = useServerFn(createProject);
+  const deleteProjectFn = useServerFn(deleteProject);
+  const setTaskProjectFn = useServerFn(setTaskProject);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -90,17 +114,46 @@ function DashboardPage() {
     queryFn: fetchTaskTotals,
   });
 
+  const projectsQuery = useQuery({
+    queryKey: ["projects"],
+    queryFn: fetchProjects,
+  });
+
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
   }, []);
 
   const createTaskMutation = useMutation({
-    mutationFn: (vars: { name: string }) => createTaskFn({ data: vars }),
+    mutationFn: (vars: { name: string; projectId: string | null }) =>
+      createTaskFn({ data: vars }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
       setNewTaskName("");
     },
+  });
+
+  const createProjectMutation = useMutation({
+    mutationFn: (vars: { name: string }) => createProjectFn({ data: vars }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      setNewProjectName("");
+      setShowProjectForm(false);
+    },
+  });
+
+  const deleteProjectMutation = useMutation({
+    mutationFn: (vars: { projectId: string }) => deleteProjectFn({ data: vars }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+
+  const moveTaskMutation = useMutation({
+    mutationFn: (vars: { taskId: string; projectId: string | null }) =>
+      setTaskProjectFn({ data: vars }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
   });
 
   const deleteTaskMutation = useMutation({
@@ -138,7 +191,10 @@ function DashboardPage() {
   function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
     if (!newTaskName.trim()) return;
-    createTaskMutation.mutate({ name: newTaskName.trim() });
+    createTaskMutation.mutate({
+      name: newTaskName.trim(),
+      projectId: newTaskProject === NO_PROJECT ? null : newTaskProject,
+    });
   }
 
   function handleStart(taskId: string) {
@@ -153,6 +209,20 @@ function DashboardPage() {
   const activeTaskName = activeEntryQuery.data
     ? (activeEntryQuery.data as unknown as { tasks: { name: string } | null }).tasks?.name ?? "Unknown task"
     : null;
+
+  const projects = projectsQuery.data ?? [];
+  const tasks = tasksQuery.data ?? [];
+  const groups = useMemo(() => {
+    const result: { project: ProjectRow | null; tasks: TaskRow[] }[] = projects.map((p) => ({
+      project: p,
+      tasks: tasks.filter((t) => (t as unknown as { project_id: string | null }).project_id === p.id),
+    }));
+    const ungrouped = tasks.filter(
+      (t) => !(t as unknown as { project_id: string | null }).project_id,
+    );
+    if (ungrouped.length > 0) result.push({ project: null, tasks: ungrouped });
+    return result;
+  }, [projects, tasks]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 pb-20">
