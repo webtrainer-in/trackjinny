@@ -215,3 +215,62 @@ export const getTodaySummary = createServerFn({ method: "GET" })
       entryCount: (data ?? []).length + (active ? 1 : 0),
     };
   });
+
+export const getTaskTotals = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("time_entries")
+      .select("task_id, duration_seconds, started_at, ended_at")
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+
+    const totals: Record<string, { totalSeconds: number; entryCount: number }> = {};
+    for (const entry of data ?? []) {
+      const seconds =
+        entry.duration_seconds ??
+        (entry.ended_at
+          ? 0
+          : Math.round((Date.now() - new Date(entry.started_at).getTime()) / 1000));
+      const current = totals[entry.task_id] ?? { totalSeconds: 0, entryCount: 0 };
+      current.totalSeconds += seconds;
+      current.entryCount += 1;
+      totals[entry.task_id] = current;
+    }
+    return totals;
+  });
+
+export const getTaskDetail = createServerFn({ method: "GET" })
+  .validator((data) => taskIdSchema.parse(data))
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context, data }) => {
+    const { data: task, error: taskError } = await context.supabase
+      .from("tasks")
+      .select("*")
+      .eq("id", data.taskId)
+      .eq("user_id", context.userId)
+      .single();
+
+    if (taskError) throw new Error(taskError.message);
+
+    const { data: entries, error } = await context.supabase
+      .from("time_entries")
+      .select("*")
+      .eq("user_id", context.userId)
+      .eq("task_id", data.taskId)
+      .order("started_at", { ascending: false })
+      .limit(200);
+
+    if (error) throw new Error(error.message);
+
+    const totalSeconds = (entries ?? []).reduce(
+      (sum, e) =>
+        sum +
+        (e.duration_seconds ??
+          (e.ended_at ? 0 : Math.round((Date.now() - new Date(e.started_at).getTime()) / 1000))),
+      0,
+    );
+
+    return { task, entries: entries ?? [], totalSeconds };
+  });
