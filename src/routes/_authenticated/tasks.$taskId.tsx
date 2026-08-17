@@ -157,10 +157,11 @@ function TaskDetailPage() {
               if (!editing) return;
               const hours = Math.max(0, Number(editing.hours) || 0);
               const minutes = Math.max(0, Number(editing.minutes) || 0);
+              const note = editing.note.trim();
               updateMutation.mutate({
                 entryId: editing.id,
                 durationSeconds: Math.round(hours * 3600 + minutes * 60),
-                note: editing.note.trim() || undefined,
+                ...(note ? { note } : {}),
               });
             }}
           >
