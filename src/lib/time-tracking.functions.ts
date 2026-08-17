@@ -188,20 +188,6 @@ export const updateTimeEntry = createServerFn({ method: "POST" })
     return { success: true };
   });
 
-const legacySetTaskProject = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((data) => assignTaskSchema.parse(data))
-  .handler(async ({ context, data }) => {
-    const { error } = await context.supabase
-      .from("tasks")
-      .update({ project_id: data.projectId })
-      .eq("id", data.taskId)
-      .eq("user_id", context.userId);
-
-    if (error) throw new Error(error.message);
-    return { success: true };
-  });
-
 export const deleteTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data) => taskIdSchema.parse(data))
