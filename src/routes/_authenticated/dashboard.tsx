@@ -15,6 +15,7 @@ import {
   createProject,
   deleteProject,
   setTaskProject,
+  renameProject,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,9 @@ import {
   ListChecks,
   Folder,
   FolderPlus,
+  Pencil,
+  Check,
+  X,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -82,6 +86,8 @@ function DashboardPage() {
   const [newProjectName, setNewProjectName] = useState("");
   const [showProjectForm, setShowProjectForm] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [editingProjectName, setEditingProjectName] = useState("");
 
   const fetchTasks = useServerFn(getTasks);
   const fetchActiveEntry = useServerFn(getActiveTimeEntry);
@@ -95,6 +101,7 @@ function DashboardPage() {
   const createProjectFn = useServerFn(createProject);
   const deleteProjectFn = useServerFn(deleteProject);
   const setTaskProjectFn = useServerFn(setTaskProject);
+  const renameProjectFn = useServerFn(renameProject);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -156,6 +163,14 @@ function DashboardPage() {
     mutationFn: (vars: { taskId: string; projectId: string | null }) =>
       setTaskProjectFn({ data: vars }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+
+  const renameProjectMutation = useMutation({
+    mutationFn: (vars: { projectId: string; name: string }) => renameProjectFn({ data: vars }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      setEditingProjectId(null);
+    },
   });
 
   const deleteTaskMutation = useMutation({
@@ -363,26 +378,75 @@ function DashboardPage() {
               return (
                 <div key={group.project?.id ?? "ungrouped"} className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Folder className="h-4 w-4 text-muted-foreground" />
-                      <h3 className="text-sm font-semibold">
-                        {group.project?.name ?? "No project"}
-                      </h3>
-                      <span className="text-xs text-muted-foreground">
-                        {formatDuration(groupSeconds)}
-                      </span>
-                    </div>
-                    {group.project && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() =>
-                          deleteProjectMutation.mutate({ projectId: group.project!.id })
-                        }
-                        aria-label={`Delete project ${group.project.name}`}
+                    {group.project && editingProjectId === group.project.id ? (
+                      <form
+                        className="flex flex-1 items-center gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!editingProjectName.trim()) return;
+                          renameProjectMutation.mutate({
+                            projectId: group.project!.id,
+                            name: editingProjectName.trim(),
+                          });
+                        }}
                       >
-                        <Trash2 className="h-4 w-4 text-muted-foreground" />
-                      </Button>
+                        <Input
+                          value={editingProjectName}
+                          onChange={(e) => setEditingProjectName(e.target.value)}
+                          className="h-8 flex-1"
+                          autoFocus
+                          aria-label="Project name"
+                        />
+                        <Button type="submit" size="icon" variant="ghost" aria-label="Save project name">
+                          <Check className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => setEditingProjectId(null)}
+                          aria-label="Cancel rename"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </form>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <Folder className="h-4 w-4 text-muted-foreground" />
+                          <h3 className="text-sm font-semibold">
+                            {group.project?.name ?? "No project"}
+                          </h3>
+                          <span className="text-xs text-muted-foreground">
+                            {formatDuration(groupSeconds)}
+                          </span>
+                        </div>
+                        {group.project && (
+                          <div className="flex items-center">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => {
+                                setEditingProjectId(group.project!.id);
+                                setEditingProjectName(group.project!.name);
+                              }}
+                              aria-label={`Rename project ${group.project.name}`}
+                            >
+                              <Pencil className="h-4 w-4 text-muted-foreground" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() =>
+                                deleteProjectMutation.mutate({ projectId: group.project!.id })
+                              }
+                              aria-label={`Delete project ${group.project.name}`}
+                            >
+                              <Trash2 className="h-4 w-4 text-muted-foreground" />
+                            </Button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                   {group.tasks.length === 0 ? (

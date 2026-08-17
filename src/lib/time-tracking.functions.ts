@@ -17,6 +17,17 @@ const projectIdSchema = z.object({
   projectId: z.string().uuid(),
 });
 
+const renameProjectSchema = z.object({
+  projectId: z.string().uuid(),
+  name: z.string().min(1).max(120),
+});
+
+const updateEntrySchema = z.object({
+  entryId: z.string().uuid(),
+  durationSeconds: z.number().int().min(0).max(24 * 3600 * 31),
+  note: z.string().max(500).optional(),
+});
+
 const assignTaskSchema = z.object({
   taskId: z.string().uuid(),
   projectId: z.string().uuid().nullable(),
@@ -125,6 +136,52 @@ export const setTaskProject = createServerFn({ method: "POST" })
       .from("tasks")
       .update({ project_id: data.projectId })
       .eq("id", data.taskId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const renameProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => renameProjectSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("projects")
+      .update({ name: data.name })
+      .eq("id", data.projectId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const updateTimeEntry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => updateEntrySchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { data: entry, error: fetchError } = await context.supabase
+      .from("time_entries")
+      .select("started_at")
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId)
+      .single();
+
+    if (fetchError) throw new Error(fetchError.message);
+    if (!entry) throw new Error("Entry not found");
+
+    const endedAt = new Date(
+      new Date(entry.started_at).getTime() + data.durationSeconds * 1000,
+    ).toISOString();
+
+    const { error } = await context.supabase
+      .from("time_entries")
+      .update({
+        duration_seconds: data.durationSeconds,
+        ended_at: endedAt,
+        note: data.note ?? null,
+      })
+      .eq("id", data.entryId)
       .eq("user_id", context.userId);
 
     if (error) throw new Error(error.message);
