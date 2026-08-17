@@ -406,3 +406,67 @@ export const getTaskDetail = createServerFn({ method: "GET" })
 
     return { task, entries: entries ?? [], totalSeconds };
   });
+
+export const getDailyReport = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => dateRangeSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    let query = context.supabase
+      .from("time_entries")
+      .select("started_at, ended_at, duration_seconds, task_id, tasks(name, project_id)")
+      .eq("user_id", context.userId)
+      .order("started_at", { ascending: false });
+
+    if (data.from) query = query.gte("started_at", data.from);
+    if (data.to) query = query.lt("started_at", data.to);
+
+    const { data: entries, error } = await query.limit(1000);
+    if (error) throw new Error(error.message);
+
+    const { data: projects } = await context.supabase
+      .from("projects")
+      .select("id, name")
+      .eq("user_id", context.userId);
+    const projectNames = new Map((projects ?? []).map((p) => [p.id, p.name]));
+
+    const days = new Map<
+      string,
+      { date: string; totalSeconds: number; tasks: Map<string, { taskId: string; taskName: string; projectName: string | null; totalSeconds: number; entryCount: number }> }
+    >();
+
+    for (const entry of entries ?? []) {
+      const started = new Date(entry.started_at);
+      const date = `${started.getFullYear()}-${String(started.getMonth() + 1).padStart(2, "0")}-${String(started.getDate()).padStart(2, "0")}`;
+      const seconds =
+        entry.duration_seconds ??
+        (entry.ended_at ? 0 : Math.round((Date.now() - started.getTime()) / 1000));
+
+      const joined = entry as unknown as { tasks: { name: string; project_id: string | null } | null };
+      const taskName = joined.tasks?.name ?? "Unknown task";
+      const projectName = joined.tasks?.project_id
+        ? projectNames.get(joined.tasks.project_id) ?? null
+        : null;
+
+      const day = days.get(date) ?? { date, totalSeconds: 0, tasks: new Map() };
+      day.totalSeconds += seconds;
+      const task = day.tasks.get(entry.task_id) ?? {
+        taskId: entry.task_id,
+        taskName,
+        projectName,
+        totalSeconds: 0,
+        entryCount: 0,
+      };
+      task.totalSeconds += seconds;
+      task.entryCount += 1;
+      day.tasks.set(entry.task_id, task);
+      days.set(date, day);
+    }
+
+    return Array.from(days.values())
+      .map((day) => ({
+        date: day.date,
+        totalSeconds: day.totalSeconds,
+        tasks: Array.from(day.tasks.values()).sort((a, b) => b.totalSeconds - a.totalSeconds),
+      }))
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+  });

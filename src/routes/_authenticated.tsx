@@ -2,7 +2,7 @@ import { createFileRoute, Outlet, redirect, useNavigate, Link } from "@tanstack/
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Clock, LayoutDashboard, History, LogOut, Menu } from "lucide-react";
+import { Clock, LayoutDashboard, History, LogOut, Menu, BarChart3 } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -35,6 +35,7 @@ function AuthenticatedLayout() {
   const navItems = [
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { to: "/history", label: "History", icon: History },
+    { to: "/report", label: "Report", icon: BarChart3 },
   ];
 
   return (
