@@ -473,7 +473,9 @@ function DashboardPage() {
                         totalSeconds={taskTotalsQuery.data?.[task.id]?.totalSeconds ?? 0}
                         entryCount={taskTotalsQuery.data?.[task.id]?.entryCount ?? 0}
                         onStart={() => handleStart(task.id)}
-                        onDelete={() => deleteTaskMutation.mutate({ taskId: task.id })}
+                        onDelete={() =>
+                          setDeleteConfirm({ type: "task", id: task.id, name: task.name })
+                        }
                         onMove={(projectId) => moveTaskMutation.mutate({ taskId: task.id, projectId })}
                         disabled={startEntryMutation.isPending || stopEntryMutation.isPending}
                       />
