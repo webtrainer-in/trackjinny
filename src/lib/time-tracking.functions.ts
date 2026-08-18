@@ -13,10 +13,6 @@ const projectSchema = z.object({
   color: z.string().max(30).optional(),
 });
 
-const projectIdSchema = z.object({
-  projectId: z.string().uuid(),
-});
-
 const deleteProjectSchema = z.object({
   projectId: z.string().uuid(),
   deleteTasks: z.boolean().optional(),
