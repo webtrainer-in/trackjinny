@@ -89,6 +89,11 @@ function DashboardPage() {
   const [now, setNow] = useState(Date.now());
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [editingProjectName, setEditingProjectName] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    type: "task" | "project";
+    id: string;
+    name: string;
+  } | null>(null);
 
   const fetchTasks = useServerFn(getTasks);
   const fetchActiveEntry = useServerFn(getActiveTimeEntry);
