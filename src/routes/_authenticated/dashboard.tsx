@@ -573,6 +573,7 @@ function TaskRow({
   entryCount,
   onStart,
   onDelete,
+  onRename,
   onMove,
   disabled,
 }: {
@@ -583,9 +584,50 @@ function TaskRow({
   entryCount: number;
   onStart: () => void;
   onDelete: () => void;
+  onRename: (name: string) => void;
   onMove: (projectId: string | null) => void;
   disabled: boolean;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(task.name);
+
+  if (editing) {
+    return (
+      <form
+        className="flex items-center gap-2 rounded-lg border p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          onRename(name.trim());
+          setEditing(false);
+        }}
+      >
+        <Input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="h-8 flex-1"
+          autoFocus
+          aria-label="Task name"
+        />
+        <Button type="submit" size="icon" variant="ghost" aria-label="Save task name">
+          <Check className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          aria-label="Cancel rename"
+          onClick={() => {
+            setName(task.name);
+            setEditing(false);
+          }}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </form>
+    );
+  }
+
   return (
     <div className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-accent/50">
       <div className="min-w-0 flex-1">
@@ -624,6 +666,15 @@ function TaskRow({
                 <ListChecks className="mr-2 h-4 w-4" />
                 View details
               </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setName(task.name);
+                setEditing(true);
+              }}
+            >
+              <Pencil className="mr-2 h-4 w-4" />
+              Rename
             </DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
