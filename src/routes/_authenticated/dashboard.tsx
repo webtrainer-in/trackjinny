@@ -487,6 +487,38 @@ function DashboardPage() {
           </div>
         </CardContent>
       </Card>
+
+      <DeleteConfirmDialog
+        open={deleteConfirm !== null}
+        onOpenChange={(open) => !open && setDeleteConfirm(null)}
+        title={
+          deleteConfirm?.type === "project" ? "Delete project?" : "Delete task?"
+        }
+        description={
+          deleteConfirm?.type === "project"
+            ? `Are you sure you want to delete "${deleteConfirm?.name}"? Tasks in this project will become ungrouped. This cannot be undone.`
+            : `Are you sure you want to delete "${deleteConfirm?.name}"? All tracked sessions for this task will be removed. This cannot be undone.`
+        }
+        isPending={
+          deleteConfirm?.type === "project"
+            ? deleteProjectMutation.isPending
+            : deleteTaskMutation.isPending
+        }
+        onConfirm={() => {
+          if (!deleteConfirm) return;
+          if (deleteConfirm.type === "project") {
+            deleteProjectMutation.mutate(
+              { projectId: deleteConfirm.id },
+              { onSuccess: () => setDeleteConfirm(null) },
+            );
+          } else {
+            deleteTaskMutation.mutate(
+              { taskId: deleteConfirm.id },
+              { onSuccess: () => setDeleteConfirm(null) },
+            );
+          }
+        }}
+      />
     </div>
   );
 }
