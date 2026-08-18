@@ -13,8 +13,14 @@ const projectSchema = z.object({
   color: z.string().max(30).optional(),
 });
 
-const projectIdSchema = z.object({
+const deleteProjectSchema = z.object({
   projectId: z.string().uuid(),
+  deleteTasks: z.boolean().optional(),
+});
+
+const renameTaskSchema = z.object({
+  taskId: z.string().uuid(),
+  name: z.string().min(1).max(200),
 });
 
 const renameProjectSchema = z.object({
@@ -116,12 +122,35 @@ export const createProject = createServerFn({ method: "POST" })
 
 export const deleteProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((data) => projectIdSchema.parse(data))
+  .validator((data) => deleteProjectSchema.parse(data))
   .handler(async ({ context, data }) => {
+    if (data.deleteTasks) {
+      const { error: tasksError } = await context.supabase
+        .from("tasks")
+        .delete()
+        .eq("project_id", data.projectId)
+        .eq("user_id", context.userId);
+      if (tasksError) throw new Error(tasksError.message);
+    }
+
     const { error } = await context.supabase
       .from("projects")
       .delete()
       .eq("id", data.projectId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const renameTask = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => renameTaskSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("tasks")
+      .update({ name: data.name })
+      .eq("id", data.taskId)
       .eq("user_id", context.userId);
 
     if (error) throw new Error(error.message);
