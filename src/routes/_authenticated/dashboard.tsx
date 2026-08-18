@@ -16,6 +16,7 @@ import {
   deleteProject,
   setTaskProject,
   renameProject,
+  renameTask,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -24,6 +25,16 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Play,
   Square,
@@ -94,6 +105,7 @@ function DashboardPage() {
     id: string;
     name: string;
   } | null>(null);
+  const [projectDelete, setProjectDelete] = useState<{ id: string; name: string } | null>(null);
 
   const fetchTasks = useServerFn(getTasks);
   const fetchActiveEntry = useServerFn(getActiveTimeEntry);
@@ -108,6 +120,7 @@ function DashboardPage() {
   const deleteProjectFn = useServerFn(deleteProject);
   const setTaskProjectFn = useServerFn(setTaskProject);
   const renameProjectFn = useServerFn(renameProject);
+  const renameTaskFn = useServerFn(renameTask);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -158,10 +171,13 @@ function DashboardPage() {
   });
 
   const deleteProjectMutation = useMutation({
-    mutationFn: (vars: { projectId: string }) => deleteProjectFn({ data: vars }),
+    mutationFn: (vars: { projectId: string; deleteTasks: boolean }) =>
+      deleteProjectFn({ data: vars }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["task-totals"] });
+      setProjectDelete(null);
     },
   });
 
@@ -177,6 +193,11 @@ function DashboardPage() {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       setEditingProjectId(null);
     },
+  });
+
+  const renameTaskMutation = useMutation({
+    mutationFn: (vars: { taskId: string; name: string }) => renameTaskFn({ data: vars }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
   });
 
   const deleteTaskMutation = useMutation({
@@ -444,8 +465,7 @@ function DashboardPage() {
                               size="icon"
                               variant="ghost"
                               onClick={() =>
-                                setDeleteConfirm({
-                                  type: "project",
+                                setProjectDelete({
                                   id: group.project!.id,
                                   name: group.project!.name,
                                 })
@@ -476,6 +496,7 @@ function DashboardPage() {
                         onDelete={() =>
                           setDeleteConfirm({ type: "task", id: task.id, name: task.name })
                         }
+                        onRename={(name) => renameTaskMutation.mutate({ taskId: task.id, name })}
                         onMove={(projectId) => moveTaskMutation.mutate({ taskId: task.id, projectId })}
                         disabled={startEntryMutation.isPending || stopEntryMutation.isPending}
                       />
@@ -491,34 +512,55 @@ function DashboardPage() {
       <DeleteConfirmDialog
         open={deleteConfirm !== null}
         onOpenChange={(open) => !open && setDeleteConfirm(null)}
-        title={
-          deleteConfirm?.type === "project" ? "Delete project?" : "Delete task?"
-        }
-        description={
-          deleteConfirm?.type === "project"
-            ? `Are you sure you want to delete "${deleteConfirm?.name}"? Tasks in this project will become ungrouped. This cannot be undone.`
-            : `Are you sure you want to delete "${deleteConfirm?.name}"? All tracked sessions for this task will be removed. This cannot be undone.`
-        }
-        isPending={
-          deleteConfirm?.type === "project"
-            ? deleteProjectMutation.isPending
-            : deleteTaskMutation.isPending
-        }
+        title="Delete task?"
+        description={`Are you sure you want to delete "${deleteConfirm?.name}"? All tracked sessions for this task will be removed. This cannot be undone.`}
+        isPending={deleteTaskMutation.isPending}
         onConfirm={() => {
           if (!deleteConfirm) return;
-          if (deleteConfirm.type === "project") {
-            deleteProjectMutation.mutate(
-              { projectId: deleteConfirm.id },
-              { onSuccess: () => setDeleteConfirm(null) },
-            );
-          } else {
-            deleteTaskMutation.mutate(
-              { taskId: deleteConfirm.id },
-              { onSuccess: () => setDeleteConfirm(null) },
-            );
-          }
+          deleteTaskMutation.mutate(
+            { taskId: deleteConfirm.id },
+            { onSuccess: () => setDeleteConfirm(null) },
+          );
         }}
       />
+
+      <AlertDialog
+        open={projectDelete !== null}
+        onOpenChange={(open) => !open && setProjectDelete(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete project?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Choose what happens to the tasks in "{projectDelete?.name}". This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+            <AlertDialogAction
+              disabled={deleteProjectMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (!projectDelete) return;
+                deleteProjectMutation.mutate({ projectId: projectDelete.id, deleteTasks: false });
+              }}
+            >
+              Keep tasks (move to ungrouped)
+            </AlertDialogAction>
+            <AlertDialogAction
+              disabled={deleteProjectMutation.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                if (!projectDelete) return;
+                deleteProjectMutation.mutate({ projectId: projectDelete.id, deleteTasks: true });
+              }}
+            >
+              Delete project and all its tasks
+            </AlertDialogAction>
+            <AlertDialogCancel disabled={deleteProjectMutation.isPending}>Cancel</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
