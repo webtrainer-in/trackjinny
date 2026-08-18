@@ -18,6 +18,7 @@ import {
   renameProject,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
+import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -88,6 +89,11 @@ function DashboardPage() {
   const [now, setNow] = useState(Date.now());
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [editingProjectName, setEditingProjectName] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    type: "task" | "project";
+    id: string;
+    name: string;
+  } | null>(null);
 
   const fetchTasks = useServerFn(getTasks);
   const fetchActiveEntry = useServerFn(getActiveTimeEntry);
@@ -438,7 +444,11 @@ function DashboardPage() {
                               size="icon"
                               variant="ghost"
                               onClick={() =>
-                                deleteProjectMutation.mutate({ projectId: group.project!.id })
+                                setDeleteConfirm({
+                                  type: "project",
+                                  id: group.project!.id,
+                                  name: group.project!.name,
+                                })
                               }
                               aria-label={`Delete project ${group.project.name}`}
                             >
@@ -463,7 +473,9 @@ function DashboardPage() {
                         totalSeconds={taskTotalsQuery.data?.[task.id]?.totalSeconds ?? 0}
                         entryCount={taskTotalsQuery.data?.[task.id]?.entryCount ?? 0}
                         onStart={() => handleStart(task.id)}
-                        onDelete={() => deleteTaskMutation.mutate({ taskId: task.id })}
+                        onDelete={() =>
+                          setDeleteConfirm({ type: "task", id: task.id, name: task.name })
+                        }
                         onMove={(projectId) => moveTaskMutation.mutate({ taskId: task.id, projectId })}
                         disabled={startEntryMutation.isPending || stopEntryMutation.isPending}
                       />
@@ -475,6 +487,38 @@ function DashboardPage() {
           </div>
         </CardContent>
       </Card>
+
+      <DeleteConfirmDialog
+        open={deleteConfirm !== null}
+        onOpenChange={(open) => !open && setDeleteConfirm(null)}
+        title={
+          deleteConfirm?.type === "project" ? "Delete project?" : "Delete task?"
+        }
+        description={
+          deleteConfirm?.type === "project"
+            ? `Are you sure you want to delete "${deleteConfirm?.name}"? Tasks in this project will become ungrouped. This cannot be undone.`
+            : `Are you sure you want to delete "${deleteConfirm?.name}"? All tracked sessions for this task will be removed. This cannot be undone.`
+        }
+        isPending={
+          deleteConfirm?.type === "project"
+            ? deleteProjectMutation.isPending
+            : deleteTaskMutation.isPending
+        }
+        onConfirm={() => {
+          if (!deleteConfirm) return;
+          if (deleteConfirm.type === "project") {
+            deleteProjectMutation.mutate(
+              { projectId: deleteConfirm.id },
+              { onSuccess: () => setDeleteConfirm(null) },
+            );
+          } else {
+            deleteTaskMutation.mutate(
+              { taskId: deleteConfirm.id },
+              { onSuccess: () => setDeleteConfirm(null) },
+            );
+          }
+        }}
+      />
     </div>
   );
 }
