@@ -447,7 +447,7 @@ function DashboardPage() {
                                 setDeleteConfirm({
                                   type: "project",
                                   id: group.project!.id,
-                                  name: group.project.name,
+                                  name: group.project!.name,
                                 })
                               }
                               aria-label={`Delete project ${group.project.name}`}
