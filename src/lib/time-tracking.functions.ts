@@ -301,7 +301,7 @@ export const startTimeEntry = createServerFn({ method: "POST" })
     // Stop any currently active entry first
     const { data: active } = await context.supabase
       .from("time_entries")
-      .select("id, started_at")
+      .select("id, started_at, break_seconds, paused_at")
       .eq("user_id", context.userId)
       .is("ended_at", null)
       .limit(1)
@@ -309,12 +309,27 @@ export const startTimeEntry = createServerFn({ method: "POST" })
 
     if (active) {
       const endedAt = new Date().toISOString();
-      const duration = Math.round(
-        (new Date(endedAt).getTime() - new Date(active.started_at).getTime()) / 1000,
+      let breakSeconds = active.break_seconds ?? 0;
+      if (active.paused_at) {
+        breakSeconds += Math.max(
+          0,
+          Math.round((Date.now() - new Date(active.paused_at).getTime()) / 1000),
+        );
+      }
+      const duration = Math.max(
+        0,
+        Math.round((new Date(endedAt).getTime() - new Date(active.started_at).getTime()) / 1000) -
+          breakSeconds,
       );
       await context.supabase
         .from("time_entries")
-        .update({ ended_at: endedAt, duration_seconds: duration })
+        .update({
+          ended_at: endedAt,
+          duration_seconds: duration,
+          break_seconds: breakSeconds,
+          paused_at: null,
+          pause_minutes: null,
+        })
         .eq("id", active.id);
     }
 
