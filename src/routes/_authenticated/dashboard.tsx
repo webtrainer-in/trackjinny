@@ -639,6 +639,47 @@ function DashboardPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={pauseOpen} onOpenChange={setPauseOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pause session</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!active?.id) return;
+              const minutes = Math.max(1, Number(pauseMinutes) || 0);
+              pauseMutation.mutate({ entryId: active.id, minutes });
+            }}
+          >
+            <div className="space-y-1">
+              <Label htmlFor="pause-minutes">Break length (minutes)</Label>
+              <Input
+                id="pause-minutes"
+                type="number"
+                min={1}
+                max={480}
+                value={pauseMinutes}
+                onChange={(e) => setPauseMinutes(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                The timer keeps showing elapsed work time; the break is excluded and recorded in
+                your report.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setPauseOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={pauseMutation.isPending}>
+                Start break
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
