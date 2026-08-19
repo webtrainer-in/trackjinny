@@ -17,6 +17,8 @@ import {
   setTaskProject,
   renameProject,
   renameTask,
+  pauseTimeEntry,
+  resumeTimeEntry,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -49,6 +51,7 @@ import {
   Pencil,
   Check,
   X,
+  Pause,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -106,6 +109,8 @@ function DashboardPage() {
     name: string;
   } | null>(null);
   const [projectDelete, setProjectDelete] = useState<{ id: string; name: string } | null>(null);
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [pauseMinutes, setPauseMinutes] = useState("5");
 
   const fetchTasks = useServerFn(getTasks);
   const fetchActiveEntry = useServerFn(getActiveTimeEntry);
@@ -121,6 +126,8 @@ function DashboardPage() {
   const setTaskProjectFn = useServerFn(setTaskProject);
   const renameProjectFn = useServerFn(renameProject);
   const renameTaskFn = useServerFn(renameTask);
+  const pauseEntryFn = useServerFn(pauseTimeEntry);
+  const resumeEntryFn = useServerFn(resumeTimeEntry);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -225,12 +232,46 @@ function DashboardPage() {
     },
   });
 
+  const pauseMutation = useMutation({
+    mutationFn: (vars: { entryId: string; minutes: number }) => pauseEntryFn({ data: vars }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+      setPauseOpen(false);
+    },
+  });
+
+  const resumeMutation = useMutation({
+    mutationFn: (vars: { entryId: string }) => resumeEntryFn({ data: vars }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+      queryClient.invalidateQueries({ queryKey: ["today-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["task-totals"] });
+    },
+  });
+
+  const active = activeEntryQuery.data as unknown as
+    | { id: string; started_at: string; break_seconds: number | null; paused_at: string | null; pause_minutes: number | null }
+    | null
+    | undefined;
+
+  const pausedFor = active?.paused_at
+    ? Math.max(0, Math.round((now - new Date(active.paused_at).getTime()) / 1000))
+    : 0;
+
+  const pauseRemaining =
+    active?.paused_at && active.pause_minutes
+      ? Math.max(0, active.pause_minutes * 60 - pausedFor)
+      : 0;
+
   const activeDuration = useMemo(() => {
-    if (!activeEntryQuery.data?.started_at) return 0;
-    return Math.round(
-      (now - new Date(activeEntryQuery.data.started_at).getTime()) / 1000,
+    if (!active?.started_at) return 0;
+    return Math.max(
+      0,
+      Math.round((now - new Date(active.started_at).getTime()) / 1000) -
+        (active.break_seconds ?? 0) -
+        pausedFor,
     );
-  }, [now, activeEntryQuery.data]);
+  }, [now, active, pausedFor]);
 
   function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
@@ -243,6 +284,11 @@ function DashboardPage() {
 
   function handleStart(taskId: string) {
     startEntryMutation.mutate({ taskId });
+  }
+
+  function handleResume() {
+    if (!active?.id) return;
+    resumeMutation.mutate({ entryId: active.id });
   }
 
   function handleStop() {
@@ -305,16 +351,48 @@ function DashboardPage() {
               <p className="text-sm font-medium text-muted-foreground">Tracking now</p>
               <h2 className="text-lg font-semibold">{activeTaskName}</h2>
               <p className="font-mono text-2xl font-bold">{formatDuration(activeDuration)}</p>
+              {active?.paused_at && (
+                <p className="text-xs font-medium text-muted-foreground">
+                  Paused · break {formatDuration((active.break_seconds ?? 0) + pausedFor)}
+                  {active.pause_minutes
+                    ? ` · resumes in ${Math.floor(pauseRemaining / 60)}m ${pauseRemaining % 60}s`
+                    : ""}
+                </p>
+              )}
             </div>
-            <Button
-              size="lg"
-              variant="destructive"
-              onClick={handleStop}
-              disabled={stopEntryMutation.isPending}
-              className="h-14 w-14 rounded-full"
-            >
-              <Square className="h-5 w-5 fill-current" />
-            </Button>
+            <div className="flex items-center gap-2">
+              {active?.paused_at ? (
+                <Button
+                  size="lg"
+                  variant="secondary"
+                  onClick={handleResume}
+                  disabled={resumeMutation.isPending}
+                  className="h-14 w-14 rounded-full"
+                  aria-label="Resume session"
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  size="lg"
+                  variant="secondary"
+                  onClick={() => setPauseOpen(true)}
+                  className="h-14 w-14 rounded-full"
+                  aria-label="Pause session"
+                >
+                  <Pause className="h-5 w-5 fill-current" />
+                </Button>
+              )}
+              <Button
+                size="lg"
+                variant="destructive"
+                onClick={handleStop}
+                disabled={stopEntryMutation.isPending}
+                className="h-14 w-14 rounded-full"
+              >
+                <Square className="h-5 w-5 fill-current" />
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
