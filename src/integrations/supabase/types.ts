@@ -105,33 +105,42 @@ export type Database = {
       }
       time_entries: {
         Row: {
+          break_seconds: number
           created_at: string
           duration_seconds: number | null
           ended_at: string | null
           id: string
           note: string | null
+          pause_minutes: number | null
+          paused_at: string | null
           started_at: string
           task_id: string
           updated_at: string
           user_id: string
         }
         Insert: {
+          break_seconds?: number
           created_at?: string
           duration_seconds?: number | null
           ended_at?: string | null
           id?: string
           note?: string | null
+          pause_minutes?: number | null
+          paused_at?: string | null
           started_at?: string
           task_id: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          break_seconds?: number
           created_at?: string
           duration_seconds?: number | null
           ended_at?: string | null
           id?: string
           note?: string | null
+          pause_minutes?: number | null
+          paused_at?: string | null
           started_at?: string
           task_id?: string
           updated_at?: string
