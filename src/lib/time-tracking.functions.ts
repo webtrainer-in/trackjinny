@@ -52,6 +52,31 @@ const stopEntrySchema = z.object({
   entryId: z.string().uuid(),
 });
 
+const pauseEntrySchema = z.object({
+  entryId: z.string().uuid(),
+  minutes: z.number().int().min(1).max(480),
+});
+
+const entryIdSchema = z.object({
+  entryId: z.string().uuid(),
+});
+
+const manualEntrySchema = z.object({
+  taskId: z.string().uuid(),
+  startedAt: z.string().datetime(),
+  endedAt: z.string().datetime(),
+  breakMinutes: z.number().int().min(0).max(24 * 60).optional(),
+  note: z.string().max(500).optional(),
+});
+
+const editEntryTimesSchema = z.object({
+  entryId: z.string().uuid(),
+  startedAt: z.string().datetime(),
+  endedAt: z.string().datetime(),
+  breakMinutes: z.number().int().min(0).max(24 * 60).optional(),
+  note: z.string().max(500).optional(),
+});
+
 const dateRangeSchema = z.object({
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
@@ -313,7 +338,7 @@ export const stopTimeEntry = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { data: entry, error: fetchError } = await context.supabase
       .from("time_entries")
-      .select("started_at")
+      .select("started_at, break_seconds, paused_at")
       .eq("id", data.entryId)
       .eq("user_id", context.userId)
       .single();
@@ -322,13 +347,28 @@ export const stopTimeEntry = createServerFn({ method: "POST" })
     if (!entry) throw new Error("Entry not found");
 
     const endedAt = new Date().toISOString();
-    const duration = Math.round(
-      (new Date(endedAt).getTime() - new Date(entry.started_at).getTime()) / 1000,
+    let breakSeconds = entry.break_seconds ?? 0;
+    if (entry.paused_at) {
+      breakSeconds += Math.max(
+        0,
+        Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000),
+      );
+    }
+    const duration = Math.max(
+      0,
+      Math.round((new Date(endedAt).getTime() - new Date(entry.started_at).getTime()) / 1000) -
+        breakSeconds,
     );
 
     const { data: updated, error } = await context.supabase
       .from("time_entries")
-      .update({ ended_at: endedAt, duration_seconds: duration })
+      .update({
+        ended_at: endedAt,
+        duration_seconds: duration,
+        break_seconds: breakSeconds,
+        paused_at: null,
+        pause_minutes: null,
+      })
       .eq("id", data.entryId)
       .select("*, tasks(name)") // cast in UI
       .single();
@@ -442,7 +482,7 @@ export const getDailyReport = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     let query = context.supabase
       .from("time_entries")
-      .select("started_at, ended_at, duration_seconds, task_id, tasks(name, project_id)")
+      .select("started_at, ended_at, duration_seconds, break_seconds, task_id, tasks(name, project_id)")
       .eq("user_id", context.userId)
       .order("started_at", { ascending: false });
 
@@ -460,7 +500,7 @@ export const getDailyReport = createServerFn({ method: "GET" })
 
     const days = new Map<
       string,
-      { date: string; totalSeconds: number; tasks: Map<string, { taskId: string; taskName: string; projectName: string | null; totalSeconds: number; entryCount: number }> }
+      { date: string; totalSeconds: number; breakSeconds: number; tasks: Map<string, { taskId: string; taskName: string; projectName: string | null; totalSeconds: number; breakSeconds: number; entryCount: number }> }
     >();
 
     for (const entry of entries ?? []) {
@@ -476,16 +516,20 @@ export const getDailyReport = createServerFn({ method: "GET" })
         ? projectNames.get(joined.tasks.project_id) ?? null
         : null;
 
-      const day = days.get(date) ?? { date, totalSeconds: 0, tasks: new Map() };
+      const breakSeconds = entry.break_seconds ?? 0;
+      const day = days.get(date) ?? { date, totalSeconds: 0, breakSeconds: 0, tasks: new Map() };
       day.totalSeconds += seconds;
+      day.breakSeconds += breakSeconds;
       const task = day.tasks.get(entry.task_id) ?? {
         taskId: entry.task_id,
         taskName,
         projectName,
         totalSeconds: 0,
+        breakSeconds: 0,
         entryCount: 0,
       };
       task.totalSeconds += seconds;
+      task.breakSeconds += breakSeconds;
       task.entryCount += 1;
       day.tasks.set(entry.task_id, task);
       days.set(date, day);
@@ -495,7 +539,125 @@ export const getDailyReport = createServerFn({ method: "GET" })
       .map((day) => ({
         date: day.date,
         totalSeconds: day.totalSeconds,
+        breakSeconds: day.breakSeconds,
         tasks: Array.from(day.tasks.values()).sort((a, b) => b.totalSeconds - a.totalSeconds),
       }))
       .sort((a, b) => (a.date < b.date ? 1 : -1));
+  });
+
+export const pauseTimeEntry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => pauseEntrySchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("time_entries")
+      .update({ paused_at: new Date().toISOString(), pause_minutes: data.minutes })
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId)
+      .is("ended_at", null);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const resumeTimeEntry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => entryIdSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { data: entry, error: fetchError } = await context.supabase
+      .from("time_entries")
+      .select("break_seconds, paused_at")
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId)
+      .single();
+
+    if (fetchError) throw new Error(fetchError.message);
+    if (!entry?.paused_at) return { success: true };
+
+    const breakSeconds =
+      (entry.break_seconds ?? 0) +
+      Math.max(0, Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000));
+
+    const { error } = await context.supabase
+      .from("time_entries")
+      .update({ break_seconds: breakSeconds, paused_at: null, pause_minutes: null })
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true, breakSeconds };
+  });
+
+export const createManualTimeEntry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => manualEntrySchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const start = new Date(data.startedAt).getTime();
+    const end = new Date(data.endedAt).getTime();
+    if (end <= start) throw new Error("End time must be after start time");
+
+    const breakSeconds = (data.breakMinutes ?? 0) * 60;
+    const duration = Math.round((end - start) / 1000) - breakSeconds;
+    if (duration < 0) throw new Error("Break is longer than the session");
+
+    const { data: entry, error } = await context.supabase
+      .from("time_entries")
+      .insert({
+        user_id: context.userId,
+        task_id: data.taskId,
+        started_at: data.startedAt,
+        ended_at: data.endedAt,
+        duration_seconds: duration,
+        break_seconds: breakSeconds,
+        note: data.note ?? null,
+      })
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return entry;
+  });
+
+export const updateTimeEntryTimes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => editEntryTimesSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const start = new Date(data.startedAt).getTime();
+    const end = new Date(data.endedAt).getTime();
+    if (end <= start) throw new Error("End time must be after start time");
+
+    const breakSeconds = (data.breakMinutes ?? 0) * 60;
+    const duration = Math.round((end - start) / 1000) - breakSeconds;
+    if (duration < 0) throw new Error("Break is longer than the session");
+
+    const { error } = await context.supabase
+      .from("time_entries")
+      .update({
+        started_at: data.startedAt,
+        ended_at: data.endedAt,
+        duration_seconds: duration,
+        break_seconds: breakSeconds,
+        note: data.note ?? null,
+        paused_at: null,
+        pause_minutes: null,
+      })
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const deleteTimeEntry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => entryIdSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("time_entries")
+      .delete()
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
   });
