@@ -633,33 +633,6 @@ export const extendBreak = createServerFn({ method: "POST" })
     return { success: true, pauseMinutes: minutes };
   });
 
-const legacyResumeTimeEntry = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((data) => entryIdSchema.parse(data))
-  .handler(async ({ context, data }) => {
-    const { data: entry, error: fetchError } = await context.supabase
-      .from("time_entries")
-      .select("break_seconds, paused_at")
-      .eq("id", data.entryId)
-      .eq("user_id", context.userId)
-      .single();
-
-    if (fetchError) throw new Error(fetchError.message);
-    if (!entry?.paused_at) return { success: true };
-
-    const breakSeconds =
-      (entry.break_seconds ?? 0) +
-      Math.max(0, Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000));
-
-    const { error } = await context.supabase
-      .from("time_entries")
-      .update({ break_seconds: breakSeconds, paused_at: null, pause_minutes: null })
-      .eq("id", data.entryId)
-      .eq("user_id", context.userId);
-
-    if (error) throw new Error(error.message);
-    return { success: true, breakSeconds };
-  });
 
 export const createManualTimeEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
