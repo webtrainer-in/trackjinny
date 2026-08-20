@@ -408,6 +408,41 @@ function DashboardPage() {
         </Card>
       </section>
 
+      {active?.paused_at && (
+        <Card className={breakOver ? "border-destructive/40 bg-destructive/10" : "border-accent bg-accent/40"}>
+          <CardContent className="space-y-4 p-6 text-center">
+            <p className="text-sm font-semibold uppercase tracking-[0.35em] text-muted-foreground">
+              Break
+            </p>
+            <p className="font-mono text-5xl font-bold tabular-nums sm:text-6xl">
+              {active.pause_minutes
+                ? `${String(Math.floor(pauseRemaining / 60)).padStart(2, "0")}:${String(pauseRemaining % 60).padStart(2, "0")}`
+                : formatDuration(pausedFor)}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {breakOver
+                ? "Break is over — resume or snooze"
+                : `Break time so far ${formatDuration((active.break_seconds ?? 0) + pausedFor)}`}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button onClick={handleResume} disabled={resumeMutation.isPending}>
+                <Play className="mr-2 h-4 w-4 fill-current" /> Resume work
+              </Button>
+              {[5, 10, 15].map((m) => (
+                <Button
+                  key={m}
+                  variant="outline"
+                  disabled={extendMutation.isPending}
+                  onClick={() => extendMutation.mutate({ entryId: active.id, minutes: m })}
+                >
+                  Snooze +{m}m
+                </Button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {activeEntryQuery.data && (
         <Card className="border-primary/20 bg-primary/5">
           <CardContent className="flex items-center justify-between p-4">
