@@ -61,6 +61,11 @@ const entryIdSchema = z.object({
   entryId: z.string().uuid(),
 });
 
+const extendBreakSchema = z.object({
+  entryId: z.string().uuid(),
+  minutes: z.number().int().min(1).max(480),
+});
+
 const manualEntrySchema = z.object({
   taskId: z.string().uuid(),
   startedAt: z.string().datetime(),
