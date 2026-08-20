@@ -18,6 +18,7 @@ import {
   renameProject,
   renameTask,
   pauseTimeEntry,
+  extendBreak,
   resumeTimeEntry,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
