@@ -147,6 +147,16 @@ function DashboardPage() {
   const [projectDelete, setProjectDelete] = useState<{ id: string; name: string } | null>(null);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseMinutes, setPauseMinutes] = useState("5");
+  const [defaultBreak, setDefaultBreak] = useState("5");
+  const [alarmedEntry, setAlarmedEntry] = useState<string | null>(null);
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem(DEFAULT_BREAK_KEY);
+    if (stored) {
+      setDefaultBreak(stored);
+      setPauseMinutes(stored);
+    }
+  }, []);
 
   const fetchTasks = useServerFn(getTasks);
   const fetchActiveEntry = useServerFn(getActiveTimeEntry);
@@ -164,6 +174,7 @@ function DashboardPage() {
   const renameTaskFn = useServerFn(renameTask);
   const pauseEntryFn = useServerFn(pauseTimeEntry);
   const resumeEntryFn = useServerFn(resumeTimeEntry);
+  const extendBreakFn = useServerFn(extendBreak);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
