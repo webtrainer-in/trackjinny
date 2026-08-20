@@ -763,9 +763,50 @@ function DashboardPage() {
                 value={pauseMinutes}
                 onChange={(e) => setPauseMinutes(e.target.value)}
               />
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[5, 10, 15, 30].map((m) => (
+                  <Button
+                    key={m}
+                    type="button"
+                    size="sm"
+                    variant={pauseMinutes === String(m) ? "default" : "outline"}
+                    onClick={() => setPauseMinutes(String(m))}
+                  >
+                    {m}m
+                  </Button>
+                ))}
+              </div>
               <p className="text-xs text-muted-foreground">
                 The timer keeps showing elapsed work time; the break is excluded and recorded in
                 your report.
+              </p>
+            </div>
+            <div className="space-y-1 rounded-md border p-3">
+              <Label htmlFor="default-break">Default break length (minutes)</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="default-break"
+                  type="number"
+                  min={1}
+                  max={480}
+                  value={defaultBreak}
+                  onChange={(e) => setDefaultBreak(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    const value = String(Math.max(1, Number(defaultBreak) || 5));
+                    setDefaultBreak(value);
+                    setPauseMinutes(value);
+                    window.localStorage.setItem(DEFAULT_BREAK_KEY, value);
+                  }}
+                >
+                  Save
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Pre-filled every time you start a break.
               </p>
             </div>
             <DialogFooter>
