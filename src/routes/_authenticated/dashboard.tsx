@@ -296,6 +296,14 @@ function DashboardPage() {
     },
   });
 
+  const extendMutation = useMutation({
+    mutationFn: (vars: { entryId: string; minutes: number }) => extendBreakFn({ data: vars }),
+    onSuccess: () => {
+      setAlarmedEntry(null);
+      queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+    },
+  });
+
   const active = activeEntryQuery.data as unknown as
     | { id: string; started_at: string; break_seconds: number | null; paused_at: string | null; pause_minutes: number | null }
     | null
@@ -319,6 +327,15 @@ function DashboardPage() {
         pausedFor,
     );
   }, [now, active, pausedFor]);
+
+  const breakOver = Boolean(active?.paused_at && active.pause_minutes && pauseRemaining === 0);
+
+  useEffect(() => {
+    if (breakOver && active?.id && alarmedEntry !== `${active.id}:${active.pause_minutes}`) {
+      setAlarmedEntry(`${active.id}:${active.pause_minutes}`);
+      playAlarm();
+    }
+  }, [breakOver, active?.id, active?.pause_minutes, alarmedEntry]);
 
   function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
