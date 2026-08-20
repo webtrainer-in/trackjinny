@@ -90,16 +90,19 @@ function TaskDetailPage() {
   }
 
   const saveMutation = useMutation({
-    mutationFn: (vars: SessionForm) => {
+    mutationFn: async (vars: SessionForm) => {
       const payload = {
         startedAt: new Date(vars.startedAt).toISOString(),
         endedAt: new Date(vars.endedAt).toISOString(),
         breakMinutes: Math.max(0, Number(vars.breakMinutes) || 0),
         ...(vars.note.trim() ? { note: vars.note.trim() } : {}),
       };
-      return vars.entryId
-        ? updateEntryFn({ data: { entryId: vars.entryId, ...payload } })
-        : createEntryFn({ data: { taskId, ...payload } });
+      if (vars.entryId) {
+        await updateEntryFn({ data: { entryId: vars.entryId, ...payload } });
+      } else {
+        await createEntryFn({ data: { taskId, ...payload } });
+      }
+      return { success: true as const };
     },
     onSuccess: () => {
       invalidateAll();
