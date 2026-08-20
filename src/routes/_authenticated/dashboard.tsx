@@ -408,90 +408,79 @@ function DashboardPage() {
         </Card>
       </section>
 
-      {active?.paused_at && (
-        <Card className={breakOver ? "border-destructive/40 bg-destructive/10" : "border-accent bg-accent/40"}>
-          <CardContent className="space-y-4 p-6 text-center">
-            <p className="text-sm font-semibold uppercase tracking-[0.35em] text-muted-foreground">
-              Break
-            </p>
-            <p className="font-mono text-5xl font-bold tabular-nums sm:text-6xl">
-              {active.pause_minutes
-                ? `${String(Math.floor(pauseRemaining / 60)).padStart(2, "0")}:${String(pauseRemaining % 60).padStart(2, "0")}`
-                : formatDuration(pausedFor)}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {breakOver
-                ? "Break is over — resume or snooze"
-                : `Break time so far ${formatDuration((active.break_seconds ?? 0) + pausedFor)}`}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button onClick={handleResume} disabled={resumeMutation.isPending}>
-                <Play className="mr-2 h-4 w-4 fill-current" /> Resume work
-              </Button>
-              {[5, 10, 15].map((m) => (
-                <Button
-                  key={m}
-                  variant="outline"
-                  disabled={extendMutation.isPending}
-                  onClick={() => extendMutation.mutate({ entryId: active.id, minutes: m })}
-                >
-                  Snooze +{m}m
-                </Button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       {activeEntryQuery.data && (
-        <Card className="border-primary/20 bg-primary/5">
+        <Card
+          className={
+            active?.paused_at
+              ? breakOver
+                ? "border-destructive/40 bg-destructive/10"
+                : "border-accent bg-accent/40"
+              : "border-primary/20 bg-primary/5"
+          }
+        >
           <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Tracking now</p>
-              <h2 className="text-lg font-semibold">{activeTaskName}</h2>
-              <p className="font-mono text-2xl font-bold">{formatDuration(activeDuration)}</p>
-              {active?.paused_at && (
-                <p className="text-xs font-medium text-muted-foreground">
-                  Paused · break {formatDuration((active.break_seconds ?? 0) + pausedFor)}
-                  {active.pause_minutes
-                    ? ` · resumes in ${Math.floor(pauseRemaining / 60)}m ${pauseRemaining % 60}s`
-                    : ""}
+            {active?.paused_at ? (
+              <div className="w-full text-center">
+                <p className="text-sm font-semibold uppercase tracking-[0.35em] text-muted-foreground">
+                  Break
                 </p>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {active?.paused_at ? (
-                <Button
-                  size="lg"
-                  variant="secondary"
-                  onClick={handleResume}
-                  disabled={resumeMutation.isPending}
-                  className="h-14 w-14 rounded-full"
-                  aria-label="Resume session"
-                >
-                  <Play className="h-5 w-5 fill-current" />
-                </Button>
-              ) : (
-                <Button
-                  size="lg"
-                  variant="secondary"
-                  onClick={() => setPauseOpen(true)}
-                  className="h-14 w-14 rounded-full"
-                  aria-label="Pause session"
-                >
-                  <Pause className="h-5 w-5 fill-current" />
-                </Button>
-              )}
-              <Button
-                size="lg"
-                variant="destructive"
-                onClick={handleStop}
-                disabled={stopEntryMutation.isPending}
-                className="h-14 w-14 rounded-full"
-              >
-                <Square className="h-5 w-5 fill-current" />
-              </Button>
-            </div>
+                <h2 className="mt-1 text-lg font-semibold">{activeTaskName}</h2>
+                <p className="font-mono text-5xl font-bold tabular-nums sm:text-6xl">
+                  {active.pause_minutes && !breakOver
+                    ? `${String(Math.floor(pauseRemaining / 60)).padStart(2, "0")}:${String(pauseRemaining % 60).padStart(2, "0")}`
+                    : formatDuration(pausedFor)}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {breakOver
+                    ? "Break is over — resume or snooze"
+                    : `Break time so far ${formatDuration((active.break_seconds ?? 0) + pausedFor)} · resumes in ${Math.floor(pauseRemaining / 60)}m ${pauseRemaining % 60}s`}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <Button onClick={handleResume} disabled={resumeMutation.isPending}>
+                    <Play className="mr-2 h-4 w-4 fill-current" /> Resume work
+                  </Button>
+                  {breakOver &&
+                    [5, 10, 15].map((m) => (
+                      <Button
+                        key={m}
+                        variant="outline"
+                        disabled={extendMutation.isPending}
+                        onClick={() => extendMutation.mutate({ entryId: active.id, minutes: m })}
+                      >
+                        Snooze +{m}m
+                      </Button>
+                    ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Tracking now</p>
+                  <h2 className="text-lg font-semibold">{activeTaskName}</h2>
+                  <p className="font-mono text-2xl font-bold">{formatDuration(activeDuration)}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="lg"
+                    variant="secondary"
+                    onClick={() => setPauseOpen(true)}
+                    className="h-14 w-14 rounded-full"
+                    aria-label="Pause session"
+                  >
+                    <Pause className="h-5 w-5 fill-current" />
+                  </Button>
+                  <Button
+                    size="lg"
+                    variant="destructive"
+                    onClick={handleStop}
+                    disabled={stopEntryMutation.isPending}
+                    className="h-14 w-14 rounded-full"
+                  >
+                    <Square className="h-5 w-5 fill-current" />
+                  </Button>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
       )}
