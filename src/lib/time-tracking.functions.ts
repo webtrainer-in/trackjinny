@@ -61,6 +61,11 @@ const entryIdSchema = z.object({
   entryId: z.string().uuid(),
 });
 
+const extendBreakSchema = z.object({
+  entryId: z.string().uuid(),
+  minutes: z.number().int().min(1).max(480),
+});
+
 const manualEntrySchema = z.object({
   taskId: z.string().uuid(),
   startedAt: z.string().datetime(),
@@ -602,6 +607,32 @@ export const resumeTimeEntry = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { success: true, breakSeconds };
   });
+
+export const extendBreak = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => extendBreakSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { data: entry, error: fetchError } = await context.supabase
+      .from("time_entries")
+      .select("pause_minutes, paused_at")
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId)
+      .single();
+
+    if (fetchError) throw new Error(fetchError.message);
+    if (!entry?.paused_at) throw new Error("Session is not paused");
+
+    const minutes = Math.min(480, (entry.pause_minutes ?? 0) + data.minutes);
+    const { error } = await context.supabase
+      .from("time_entries")
+      .update({ pause_minutes: minutes })
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true, pauseMinutes: minutes };
+  });
+
 
 export const createManualTimeEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

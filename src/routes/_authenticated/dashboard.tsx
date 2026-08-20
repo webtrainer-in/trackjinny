@@ -18,6 +18,7 @@ import {
   renameProject,
   renameTask,
   pauseTimeEntry,
+  extendBreak,
   resumeTimeEntry,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,34 @@ type TaskRow = Awaited<ReturnType<typeof getTasks>>[number];
 type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
 
 const NO_PROJECT = "none";
+const DEFAULT_BREAK_KEY = "default-break-minutes";
+
+function playAlarm() {
+  try {
+    const Ctx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const start = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      const t = start + i * 0.6;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.35, t + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.5);
+    }
+    window.setTimeout(() => void ctx.close(), 2500);
+  } catch {
+    /* audio unavailable */
+  }
+}
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -118,6 +147,16 @@ function DashboardPage() {
   const [projectDelete, setProjectDelete] = useState<{ id: string; name: string } | null>(null);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseMinutes, setPauseMinutes] = useState("5");
+  const [defaultBreak, setDefaultBreak] = useState("5");
+  const [alarmedEntry, setAlarmedEntry] = useState<string | null>(null);
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem(DEFAULT_BREAK_KEY);
+    if (stored) {
+      setDefaultBreak(stored);
+      setPauseMinutes(stored);
+    }
+  }, []);
 
   const fetchTasks = useServerFn(getTasks);
   const fetchActiveEntry = useServerFn(getActiveTimeEntry);
@@ -135,6 +174,7 @@ function DashboardPage() {
   const renameTaskFn = useServerFn(renameTask);
   const pauseEntryFn = useServerFn(pauseTimeEntry);
   const resumeEntryFn = useServerFn(resumeTimeEntry);
+  const extendBreakFn = useServerFn(extendBreak);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -256,6 +296,14 @@ function DashboardPage() {
     },
   });
 
+  const extendMutation = useMutation({
+    mutationFn: (vars: { entryId: string; minutes: number }) => extendBreakFn({ data: vars }),
+    onSuccess: () => {
+      setAlarmedEntry(null);
+      queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+    },
+  });
+
   const active = activeEntryQuery.data as unknown as
     | { id: string; started_at: string; break_seconds: number | null; paused_at: string | null; pause_minutes: number | null }
     | null
@@ -279,6 +327,15 @@ function DashboardPage() {
         pausedFor,
     );
   }, [now, active, pausedFor]);
+
+  const breakOver = Boolean(active?.paused_at && active.pause_minutes && pauseRemaining === 0);
+
+  useEffect(() => {
+    if (breakOver && active?.id && alarmedEntry !== `${active.id}:${active.pause_minutes}`) {
+      setAlarmedEntry(`${active.id}:${active.pause_minutes}`);
+      playAlarm();
+    }
+  }, [breakOver, active?.id, active?.pause_minutes, alarmedEntry]);
 
   function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
@@ -350,6 +407,41 @@ function DashboardPage() {
           </CardContent>
         </Card>
       </section>
+
+      {active?.paused_at && (
+        <Card className={breakOver ? "border-destructive/40 bg-destructive/10" : "border-accent bg-accent/40"}>
+          <CardContent className="space-y-4 p-6 text-center">
+            <p className="text-sm font-semibold uppercase tracking-[0.35em] text-muted-foreground">
+              Break
+            </p>
+            <p className="font-mono text-5xl font-bold tabular-nums sm:text-6xl">
+              {active.pause_minutes
+                ? `${String(Math.floor(pauseRemaining / 60)).padStart(2, "0")}:${String(pauseRemaining % 60).padStart(2, "0")}`
+                : formatDuration(pausedFor)}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {breakOver
+                ? "Break is over — resume or snooze"
+                : `Break time so far ${formatDuration((active.break_seconds ?? 0) + pausedFor)}`}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button onClick={handleResume} disabled={resumeMutation.isPending}>
+                <Play className="mr-2 h-4 w-4 fill-current" /> Resume work
+              </Button>
+              {[5, 10, 15].map((m) => (
+                <Button
+                  key={m}
+                  variant="outline"
+                  disabled={extendMutation.isPending}
+                  onClick={() => extendMutation.mutate({ entryId: active.id, minutes: m })}
+                >
+                  Snooze +{m}m
+                </Button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {activeEntryQuery.data && (
         <Card className="border-primary/20 bg-primary/5">
@@ -671,9 +763,50 @@ function DashboardPage() {
                 value={pauseMinutes}
                 onChange={(e) => setPauseMinutes(e.target.value)}
               />
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[5, 10, 15, 30].map((m) => (
+                  <Button
+                    key={m}
+                    type="button"
+                    size="sm"
+                    variant={pauseMinutes === String(m) ? "default" : "outline"}
+                    onClick={() => setPauseMinutes(String(m))}
+                  >
+                    {m}m
+                  </Button>
+                ))}
+              </div>
               <p className="text-xs text-muted-foreground">
                 The timer keeps showing elapsed work time; the break is excluded and recorded in
                 your report.
+              </p>
+            </div>
+            <div className="space-y-1 rounded-md border p-3">
+              <Label htmlFor="default-break">Default break length (minutes)</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="default-break"
+                  type="number"
+                  min={1}
+                  max={480}
+                  value={defaultBreak}
+                  onChange={(e) => setDefaultBreak(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    const value = String(Math.max(1, Number(defaultBreak) || 5));
+                    setDefaultBreak(value);
+                    setPauseMinutes(value);
+                    window.localStorage.setItem(DEFAULT_BREAK_KEY, value);
+                  }}
+                >
+                  Save
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Pre-filled every time you start a break.
               </p>
             </div>
             <DialogFooter>
