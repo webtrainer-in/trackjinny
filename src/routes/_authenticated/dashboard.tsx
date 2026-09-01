@@ -87,13 +87,41 @@ type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
 const NO_PROJECT = "none";
 const DEFAULT_BREAK_KEY = "default-break-minutes";
 
-function playAlarmBurst() {
+// Shared AudioContext — created once and unlocked on the first user gesture
+// (start/pause clicks) so the break alarm can ring without another gesture.
+let alarmCtx: AudioContext | null = null;
+
+function getAlarmContext(): AudioContext | null {
   try {
+    if (alarmCtx) return alarmCtx;
     const Ctx =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
+    if (!Ctx) return null;
+    alarmCtx = new Ctx();
+    return alarmCtx;
+  } catch {
+    return null;
+  }
+}
+
+/** Call from any user gesture (button click) to unlock audio playback. */
+function unlockAlarmAudio() {
+  const ctx = getAlarmContext();
+  if (ctx && ctx.state !== "running") {
+    void ctx.resume().catch(() => {});
+  }
+}
+
+function playAlarmBurst() {
+  try {
+    const ctx = getAlarmContext();
+    if (!ctx) return;
+    if (ctx.state !== "running") {
+      // Retry once the context resumes (e.g. browser autoplay policy)
+      void ctx.resume().catch(() => {});
+      if (ctx.state !== "running") return;
+    }
     const start = ctx.currentTime;
     // Loud, traditional alarm-clock pattern: rapid alternating high-pitch square beeps
     for (let i = 0; i < 8; i++) {
