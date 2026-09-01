@@ -7,6 +7,7 @@ import {
   createManualTimeEntry,
   updateTimeEntryTimes,
   deleteTimeEntry,
+  setTaskCompleted,
 } from "@/lib/time-tracking.functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -71,6 +72,7 @@ function TaskDetailPage() {
   const createEntryFn = useServerFn(createManualTimeEntry);
   const updateEntryFn = useServerFn(updateTimeEntryTimes);
   const deleteEntryFn = useServerFn(deleteTimeEntry);
+  const completeTaskFn = useServerFn(setTaskCompleted);
 
   const [form, setForm] = useState<SessionForm | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +123,17 @@ function TaskDetailPage() {
   });
 
   const detail = detailQuery.data;
+  const isCompleted = Boolean(
+    (detail?.task as unknown as { completed_at: string | null } | undefined)?.completed_at,
+  );
+
+  const reopenMutation = useMutation({
+    mutationFn: (completed: boolean) => completeTaskFn({ data: { taskId, completed } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["task-detail", taskId] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
   const totalBreak = (detail?.entries ?? []).reduce(
     (sum, e) => sum + ((e as unknown as { break_seconds: number | null }).break_seconds ?? 0),
     0,
@@ -151,15 +164,30 @@ function TaskDetailPage() {
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-2">
           <div>
-            <CardTitle>{detail?.task?.name ?? "Task"}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              {detail?.task?.name ?? "Task"}
+              {isCompleted && <Badge variant="secondary">Completed</Badge>}
+            </CardTitle>
             {detail?.task?.description && (
               <p className="text-sm text-muted-foreground">{detail.task.description}</p>
             )}
           </div>
-          <Button size="sm" onClick={openNew}>
-            <Plus className="mr-1 h-4 w-4" />
-            Add session
-          </Button>
+          <div className="flex items-center gap-2">
+            {isCompleted && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => reopenMutation.mutate(false)}
+                disabled={reopenMutation.isPending}
+              >
+                Reopen task
+              </Button>
+            )}
+            <Button size="sm" onClick={openNew}>
+              <Plus className="mr-1 h-4 w-4" />
+              Add session
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
