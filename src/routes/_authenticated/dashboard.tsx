@@ -151,7 +151,6 @@ function DashboardPage() {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseMinutes, setPauseMinutes] = useState("5");
   const [defaultBreak, setDefaultBreak] = useState("5");
-  const [alarmedEntry, setAlarmedEntry] = useState<string | null>(null);
 
   useEffect(() => {
     const stored = window.localStorage.getItem(DEFAULT_BREAK_KEY);
@@ -303,7 +302,6 @@ function DashboardPage() {
   const extendMutation = useMutation({
     mutationFn: (vars: { entryId: string; minutes: number }) => extendBreakFn({ data: vars }),
     onSuccess: () => {
-      setAlarmedEntry(null);
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
     },
   });
@@ -335,11 +333,11 @@ function DashboardPage() {
   const breakOver = Boolean(active?.paused_at && active.pause_minutes && pauseRemaining === 0);
 
   useEffect(() => {
-    if (breakOver && active?.id && alarmedEntry !== `${active.id}:${active.pause_minutes}`) {
-      setAlarmedEntry(`${active.id}:${active.pause_minutes}`);
-      playAlarm();
-    }
-  }, [breakOver, active?.id, active?.pause_minutes, alarmedEntry]);
+    if (!breakOver) return;
+    playAlarmBurst();
+    const interval = window.setInterval(playAlarmBurst, 1200);
+    return () => window.clearInterval(interval);
+  }, [breakOver]);
 
   function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
