@@ -20,6 +20,7 @@ import {
   pauseTimeEntry,
   extendBreak,
   resumeTimeEntry,
+  setTaskCompleted,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -175,6 +176,7 @@ function DashboardPage() {
   const pauseEntryFn = useServerFn(pauseTimeEntry);
   const resumeEntryFn = useServerFn(resumeTimeEntry);
   const extendBreakFn = useServerFn(extendBreak);
+  const completeTaskFn = useServerFn(setTaskCompleted);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -670,7 +672,10 @@ function DashboardPage() {
                         onDelete={() =>
                           setDeleteConfirm({ type: "task", id: task.id, name: task.name })
                         }
-                        onRename={(name) => renameTaskMutation.mutate({ taskId: task.id, name })}
+                         onComplete={() =>
+                           completeTaskMutation.mutate({ taskId: task.id, completed: true })
+                         }
+                         onRename={(name) => renameTaskMutation.mutate({ taskId: task.id, name })}
                         onMove={(projectId) => moveTaskMutation.mutate({ taskId: task.id, projectId })}
                         disabled={startEntryMutation.isPending || stopEntryMutation.isPending}
                       />
@@ -829,6 +834,7 @@ function TaskRow({
   entryCount,
   onStart,
   onDelete,
+  onComplete,
   onRename,
   onMove,
   disabled,
@@ -840,6 +846,7 @@ function TaskRow({
   entryCount: number;
   onStart: () => void;
   onDelete: () => void;
+  onComplete: () => void;
   onRename: (name: string) => void;
   onMove: (projectId: string | null) => void;
   disabled: boolean;
@@ -931,6 +938,10 @@ function TaskRow({
             >
               <Pencil className="mr-2 h-4 w-4" />
               Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onComplete} disabled={isActive}>
+              <Check className="mr-2 h-4 w-4" />
+              Mark complete
             </DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
