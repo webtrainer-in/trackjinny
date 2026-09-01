@@ -241,6 +241,18 @@ function DashboardPage() {
     return () => clearInterval(interval);
   }, []);
 
+  // Unlock the alarm AudioContext on the first user gesture so the
+  // break alarm can ring later without another click.
+  useEffect(() => {
+    const unlock = () => unlockAlarmAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
+
   const createTaskMutation = useMutation({
     mutationFn: (vars: { name: string; projectId: string | null }) =>
       createTaskFn({ data: vars }),
