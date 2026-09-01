@@ -117,11 +117,15 @@ function playAlarmBurst() {
   try {
     const ctx = getAlarmContext();
     if (!ctx) return;
-    if (ctx.state !== "running") {
-      // Retry once the context resumes (e.g. browser autoplay policy)
-      void ctx.resume().catch(() => {});
-      if (ctx.state !== "running") return;
+    if (ctx.state === "suspended") {
+      // Browser autoplay policy: resume first, then ring once running.
+      void ctx
+        .resume()
+        .then(() => playAlarmBurst())
+        .catch(() => {});
+      return;
     }
+    if (ctx.state !== "running") return;
     const start = ctx.currentTime;
     // Loud, traditional alarm-clock pattern: rapid alternating high-pitch square beeps
     for (let i = 0; i < 8; i++) {
