@@ -247,6 +247,22 @@ export const updateTimeEntry = createServerFn({ method: "POST" })
     return { success: true };
   });
 
+export const setTaskCompleted = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) =>
+    z.object({ taskId: z.string().uuid(), completed: z.boolean() }).parse(data),
+  )
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("tasks")
+      .update({ completed_at: data.completed ? new Date().toISOString() : null })
+      .eq("id", data.taskId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
 export const deleteTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data) => taskIdSchema.parse(data))
