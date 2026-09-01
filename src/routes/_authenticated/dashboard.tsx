@@ -87,7 +87,7 @@ type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
 const NO_PROJECT = "none";
 const DEFAULT_BREAK_KEY = "default-break-minutes";
 
-function playAlarm() {
+function playAlarmBurst() {
   try {
     const Ctx =
       window.AudioContext ??
@@ -95,20 +95,22 @@ function playAlarm() {
     if (!Ctx) return;
     const ctx = new Ctx();
     const start = ctx.currentTime;
-    for (let i = 0; i < 3; i++) {
+    // Loud, traditional alarm-clock pattern: rapid alternating high-pitch square beeps
+    for (let i = 0; i < 8; i++) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = 880;
-      const t = start + i * 0.6;
+      osc.type = "square";
+      osc.frequency.value = i % 2 === 0 ? 2093 : 2637; // C7 / E7 alternating
+      const t = start + i * 0.13;
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.35, t + 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+      gain.gain.exponentialRampToValueAtTime(0.5, t + 0.01);
+      gain.gain.setValueAtTime(0.5, t + 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
       osc.connect(gain).connect(ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.5);
+      osc.stop(t + 0.13);
     }
-    window.setTimeout(() => void ctx.close(), 2500);
+    window.setTimeout(() => void ctx.close(), 1500);
   } catch {
     /* audio unavailable */
   }
