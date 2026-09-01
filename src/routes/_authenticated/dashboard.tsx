@@ -138,7 +138,7 @@ function playAlarmBurst() {
       osc.start(t);
       osc.stop(t + 0.13);
     }
-    window.setTimeout(() => void ctx.close(), 1500);
+    // Keep the shared context alive — it stays unlocked for future alarms.
   } catch {
     /* audio unavailable */
   }
