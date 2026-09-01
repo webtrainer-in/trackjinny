@@ -87,13 +87,45 @@ type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
 const NO_PROJECT = "none";
 const DEFAULT_BREAK_KEY = "default-break-minutes";
 
-function playAlarmBurst() {
+// Shared AudioContext — created once and unlocked on the first user gesture
+// (start/pause clicks) so the break alarm can ring without another gesture.
+let alarmCtx: AudioContext | null = null;
+
+function getAlarmContext(): AudioContext | null {
   try {
+    if (alarmCtx) return alarmCtx;
     const Ctx =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
+    if (!Ctx) return null;
+    alarmCtx = new Ctx();
+    return alarmCtx;
+  } catch {
+    return null;
+  }
+}
+
+/** Call from any user gesture (button click) to unlock audio playback. */
+function unlockAlarmAudio() {
+  const ctx = getAlarmContext();
+  if (ctx && ctx.state !== "running") {
+    void ctx.resume().catch(() => {});
+  }
+}
+
+function playAlarmBurst() {
+  try {
+    const ctx = getAlarmContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      // Browser autoplay policy: resume first, then ring once running.
+      void ctx
+        .resume()
+        .then(() => playAlarmBurst())
+        .catch(() => {});
+      return;
+    }
+    if (ctx.state !== "running") return;
     const start = ctx.currentTime;
     // Loud, traditional alarm-clock pattern: rapid alternating high-pitch square beeps
     for (let i = 0; i < 8; i++) {
@@ -110,7 +142,7 @@ function playAlarmBurst() {
       osc.start(t);
       osc.stop(t + 0.13);
     }
-    window.setTimeout(() => void ctx.close(), 1500);
+    // Keep the shared context alive — it stays unlocked for future alarms.
   } catch {
     /* audio unavailable */
   }
@@ -207,6 +239,18 @@ function DashboardPage() {
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
+  }, []);
+
+  // Unlock the alarm AudioContext on the first user gesture so the
+  // break alarm can ring later without another click.
+  useEffect(() => {
+    const unlock = () => unlockAlarmAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
   }, []);
 
   const createTaskMutation = useMutation({
