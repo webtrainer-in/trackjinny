@@ -364,8 +364,16 @@ function DashboardPage() {
     ? (activeEntryQuery.data as unknown as { tasks: { name: string } | null }).tasks?.name ?? "Unknown task"
     : null;
 
+  const completeTaskMutation = useMutation({
+    mutationFn: (vars: { taskId: string; completed: boolean }) =>
+      completeTaskFn({ data: vars }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+
   const projects = projectsQuery.data ?? [];
-  const tasks = tasksQuery.data ?? [];
+  const tasks = (tasksQuery.data ?? []).filter(
+    (t) => !(t as unknown as { completed_at: string | null }).completed_at,
+  );
   const groups = useMemo(() => {
     const result: { project: ProjectRow | null; tasks: TaskRow[] }[] = projects.map((p) => ({
       project: p,
