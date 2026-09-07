@@ -119,15 +119,27 @@ function EntryCard({ entry }: { entry: EntryRow }) {
   const startedAt = new Date(entry.started_at);
   const endedAt = entry.ended_at ? new Date(entry.ended_at) : null;
   const duration = entry.duration_seconds ?? 0;
+  const autoStopped = Boolean((entry as unknown as { auto_stopped: boolean | null }).auto_stopped);
 
   return (
-    <div className="flex items-center justify-between rounded-lg border p-3">
+    <div
+      className={
+        autoStopped
+          ? "flex items-center justify-between rounded-lg border border-destructive bg-destructive/10 p-3"
+          : "flex items-center justify-between rounded-lg border p-3"
+      }
+    >
       <div>
         <p className="font-medium">{taskName}</p>
         <p className="text-sm text-muted-foreground">
           {format(startedAt, "h:mm a")}
           {endedAt && ` – ${format(endedAt, "h:mm a")}`}
         </p>
+        {autoStopped && (
+          <p className="mt-1 text-xs font-medium text-destructive">
+            Stopped automatically — no break was taken. Please check the hours.
+          </p>
+        )}
         {entry.note && <p className="mt-1 text-sm text-muted-foreground">{entry.note}</p>}
       </div>
       <div className="text-right">
