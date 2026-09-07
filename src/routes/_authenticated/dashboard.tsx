@@ -529,7 +529,9 @@ function DashboardPage() {
               ? breakOver
                 ? "border-destructive/40 bg-destructive/10"
                 : "border-accent bg-accent/40"
-              : "border-primary/20 bg-primary/5"
+              : limitReached
+                ? "border-destructive bg-destructive/10"
+                : "border-primary/20 bg-primary/5"
           }
         >
           <CardContent className="flex items-center justify-between p-4">
@@ -572,6 +574,16 @@ function DashboardPage() {
                   <p className="text-sm font-medium text-muted-foreground">Tracking now</p>
                   <h2 className="text-lg font-semibold">{activeTaskName}</h2>
                   <p className="font-mono text-2xl font-bold">{formatDuration(activeDuration)}</p>
+                  <p
+                    className={
+                      limitReached
+                        ? "text-xs font-medium text-destructive"
+                        : "text-xs text-muted-foreground"
+                    }
+                  >
+                    {formatDuration(continuousSeconds)} without a break (limit{" "}
+                    {Math.floor(maxSessionSeconds / 3600)}h {(maxSessionSeconds % 3600) / 60}m)
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -841,6 +853,53 @@ function DashboardPage() {
               Delete project and all its tasks
             </AlertDialogAction>
             <AlertDialogCancel disabled={deleteProjectMutation.isPending}>Cancel</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={limitOpen} onOpenChange={() => {}}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>You have been working for {formatDuration(continuousSeconds)} without a break</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to keep working without a break? If you do not choose within{" "}
+              {Math.floor(graceRemaining / 60)}m {graceRemaining % 60}s, the timer will stop
+              automatically and the session will be flagged in red so you can correct the hours.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                setContinuousBase(activeDuration);
+                setLimitOpen(false);
+                setLimitDeadline(null);
+              }}
+            >
+              Yes, keep working
+            </AlertDialogAction>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                setLimitOpen(false);
+                setLimitDeadline(null);
+                setPauseOpen(true);
+              }}
+            >
+              Take a break now
+            </AlertDialogAction>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={stopEntryMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                setLimitOpen(false);
+                setLimitDeadline(null);
+                handleStop();
+              }}
+            >
+              Stop the timer
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
