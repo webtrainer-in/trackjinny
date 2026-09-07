@@ -723,3 +723,117 @@ export const deleteTimeEntry = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { success: true };
   });
+
+const workLimitSchema = z.object({
+  maxSessionMinutes: z.number().int().min(15).max(24 * 60),
+  graceMinutes: z.number().int().min(1).max(120),
+});
+
+export const getIsAdmin = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "admin",
+    });
+    if (error) throw new Error(error.message);
+    return Boolean(data);
+  });
+
+export const getWorkLimits = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("app_settings")
+      .select("max_session_minutes, grace_minutes")
+      .eq("id", true)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return {
+      maxSessionMinutes: data?.max_session_minutes ?? 240,
+      graceMinutes: data?.grace_minutes ?? 5,
+    };
+  });
+
+export const updateWorkLimits = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => workLimitSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "admin",
+    });
+    if (!isAdmin) throw new Error("Only admins can change work limits");
+
+    const { error } = await context.supabase
+      .from("app_settings")
+      .update({
+        max_session_minutes: data.maxSessionMinutes,
+        grace_minutes: data.graceMinutes,
+      })
+      .eq("id", true);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const autoStopTimeEntry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => entryIdSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { data: entry, error: fetchError } = await context.supabase
+      .from("time_entries")
+      .select("started_at, break_seconds, paused_at")
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId)
+      .is("ended_at", null)
+      .maybeSingle();
+
+    if (fetchError) throw new Error(fetchError.message);
+    if (!entry) return { success: true };
+
+    const endedAt = new Date().toISOString();
+    let breakSeconds = entry.break_seconds ?? 0;
+    if (entry.paused_at) {
+      breakSeconds += Math.max(
+        0,
+        Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000),
+      );
+    }
+    const duration = Math.max(
+      0,
+      Math.round((new Date(endedAt).getTime() - new Date(entry.started_at).getTime()) / 1000) -
+        breakSeconds,
+    );
+
+    const { error } = await context.supabase
+      .from("time_entries")
+      .update({
+        ended_at: endedAt,
+        duration_seconds: duration,
+        break_seconds: breakSeconds,
+        paused_at: null,
+        pause_minutes: null,
+        auto_stopped: true,
+      })
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const clearAutoStopFlag = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => entryIdSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("time_entries")
+      .update({ auto_stopped: false })
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });

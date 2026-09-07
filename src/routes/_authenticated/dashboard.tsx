@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -21,6 +21,8 @@ import {
   extendBreak,
   resumeTimeEntry,
   setTaskCompleted,
+  getWorkLimits,
+  autoStopTimeEntry,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -80,6 +82,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { format } from "date-fns";
+import { toast } from "sonner";
 
 type TaskRow = Awaited<ReturnType<typeof getTasks>>[number];
 type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
@@ -183,6 +186,9 @@ function DashboardPage() {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseMinutes, setPauseMinutes] = useState("5");
   const [defaultBreak, setDefaultBreak] = useState("5");
+  const [continuousBase, setContinuousBase] = useState(0);
+  const [limitOpen, setLimitOpen] = useState(false);
+  const [limitDeadline, setLimitDeadline] = useState<number | null>(null);
 
   useEffect(() => {
     const stored = window.localStorage.getItem(DEFAULT_BREAK_KEY);
@@ -210,6 +216,8 @@ function DashboardPage() {
   const resumeEntryFn = useServerFn(resumeTimeEntry);
   const extendBreakFn = useServerFn(extendBreak);
   const completeTaskFn = useServerFn(setTaskCompleted);
+  const fetchWorkLimits = useServerFn(getWorkLimits);
+  const autoStopFn = useServerFn(autoStopTimeEntry);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -234,6 +242,11 @@ function DashboardPage() {
   const projectsQuery = useQuery({
     queryKey: ["projects"],
     queryFn: fetchProjects,
+  });
+
+  const workLimitsQuery = useQuery({
+    queryKey: ["work-limits"],
+    queryFn: fetchWorkLimits,
   });
 
   useEffect(() => {
@@ -337,6 +350,9 @@ function DashboardPage() {
   const resumeMutation = useMutation({
     mutationFn: (vars: { entryId: string }) => resumeEntryFn({ data: vars }),
     onSuccess: () => {
+      setContinuousBase(activeDurationRef.current);
+      setLimitOpen(false);
+      setLimitDeadline(null);
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
       queryClient.invalidateQueries({ queryKey: ["today-summary"] });
       queryClient.invalidateQueries({ queryKey: ["task-totals"] });
@@ -375,6 +391,50 @@ function DashboardPage() {
   }, [now, active, pausedFor]);
 
   const breakOver = Boolean(active?.paused_at && active.pause_minutes && pauseRemaining === 0);
+
+  const autoStopMutation = useMutation({
+    mutationFn: (vars: { entryId: string }) => autoStopFn({ data: vars }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+      queryClient.invalidateQueries({ queryKey: ["today-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["recent-entries"] });
+      queryClient.invalidateQueries({ queryKey: ["task-totals"] });
+      setLimitOpen(false);
+      setLimitDeadline(null);
+      toast.error("Timer stopped automatically — no break was taken. Check and correct the hours.");
+    },
+  });
+
+  const maxSessionSeconds = (workLimitsQuery.data?.maxSessionMinutes ?? 240) * 60;
+  const graceSeconds = (workLimitsQuery.data?.graceMinutes ?? 5) * 60;
+  const continuousSeconds = Math.max(0, activeDuration - continuousBase);
+  const limitReached = Boolean(active?.id && !active.paused_at && continuousSeconds >= maxSessionSeconds);
+  const graceRemaining = limitDeadline ? Math.max(0, Math.round((limitDeadline - now) / 1000)) : 0;
+
+  const activeDurationRef = useRef(activeDuration);
+  activeDurationRef.current = activeDuration;
+
+  // Reset the continuous counter whenever a new session starts.
+  useEffect(() => {
+    setContinuousBase(0);
+    setLimitOpen(false);
+    setLimitDeadline(null);
+  }, [active?.id]);
+
+  // Warn once the configured limit is crossed, then auto-stop after the grace period.
+  useEffect(() => {
+    if (!limitReached) return;
+    if (limitDeadline !== null) return;
+    setLimitOpen(true);
+    setLimitDeadline(Date.now() + graceSeconds * 1000);
+  }, [limitReached, limitDeadline, graceSeconds]);
+
+  useEffect(() => {
+    if (!limitOpen || !limitDeadline || !active?.id) return;
+    if (now < limitDeadline) return;
+    if (autoStopMutation.isPending) return;
+    autoStopMutation.mutate({ entryId: active.id });
+  }, [now, limitOpen, limitDeadline, active?.id]);
 
   useEffect(() => {
     if (!breakOver) return;
@@ -469,7 +529,9 @@ function DashboardPage() {
               ? breakOver
                 ? "border-destructive/40 bg-destructive/10"
                 : "border-accent bg-accent/40"
-              : "border-primary/20 bg-primary/5"
+              : limitReached
+                ? "border-destructive bg-destructive/10"
+                : "border-primary/20 bg-primary/5"
           }
         >
           <CardContent className="flex items-center justify-between p-4">
@@ -512,6 +574,16 @@ function DashboardPage() {
                   <p className="text-sm font-medium text-muted-foreground">Tracking now</p>
                   <h2 className="text-lg font-semibold">{activeTaskName}</h2>
                   <p className="font-mono text-2xl font-bold">{formatDuration(activeDuration)}</p>
+                  <p
+                    className={
+                      limitReached
+                        ? "text-xs font-medium text-destructive"
+                        : "text-xs text-muted-foreground"
+                    }
+                  >
+                    {formatDuration(continuousSeconds)} without a break (limit{" "}
+                    {Math.floor(maxSessionSeconds / 3600)}h {(maxSessionSeconds % 3600) / 60}m)
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -781,6 +853,53 @@ function DashboardPage() {
               Delete project and all its tasks
             </AlertDialogAction>
             <AlertDialogCancel disabled={deleteProjectMutation.isPending}>Cancel</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={limitOpen} onOpenChange={() => {}}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>You have been working for {formatDuration(continuousSeconds)} without a break</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to keep working without a break? If you do not choose within{" "}
+              {Math.floor(graceRemaining / 60)}m {graceRemaining % 60}s, the timer will stop
+              automatically and the session will be flagged in red so you can correct the hours.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                setContinuousBase(activeDuration);
+                setLimitOpen(false);
+                setLimitDeadline(null);
+              }}
+            >
+              Yes, keep working
+            </AlertDialogAction>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                setLimitOpen(false);
+                setLimitDeadline(null);
+                setPauseOpen(true);
+              }}
+            >
+              Take a break now
+            </AlertDialogAction>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={stopEntryMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                setLimitOpen(false);
+                setLimitDeadline(null);
+                handleStop();
+              }}
+            >
+              Stop the timer
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

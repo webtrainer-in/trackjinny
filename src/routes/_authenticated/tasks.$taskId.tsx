@@ -217,10 +217,17 @@ function TaskDetailPage() {
             {detail?.entries.map((entry) => {
               const breakSeconds =
                 (entry as unknown as { break_seconds: number | null }).break_seconds ?? 0;
+              const autoStopped = Boolean(
+                (entry as unknown as { auto_stopped: boolean | null }).auto_stopped,
+              );
               return (
                 <div
                   key={entry.id}
-                  className="flex items-center justify-between rounded-lg border p-3"
+                  className={
+                    autoStopped
+                      ? "flex items-center justify-between rounded-lg border border-destructive bg-destructive/10 p-3"
+                      : "flex items-center justify-between rounded-lg border p-3"
+                  }
                 >
                   <div>
                     <p className="font-medium">{format(new Date(entry.started_at), "EEE, MMM d")}</p>
@@ -232,6 +239,11 @@ function TaskDetailPage() {
                       <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                         <Coffee className="h-3 w-3" />
                         Break {formatDuration(breakSeconds)}
+                      </p>
+                    )}
+                    {autoStopped && (
+                      <p className="mt-1 text-xs font-medium text-destructive">
+                        Stopped automatically — no break was taken. Please check the hours.
                       </p>
                     )}
                     {entry.note && (
