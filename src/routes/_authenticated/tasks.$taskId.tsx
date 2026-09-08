@@ -75,6 +75,7 @@ function TaskDetailPage() {
   const updateEntryFn = useServerFn(updateTimeEntryTimes);
   const deleteEntryFn = useServerFn(deleteTimeEntry);
   const completeTaskFn = useServerFn(setTaskCompleted);
+  const clearFlagFn = useServerFn(clearAutoStopFlag);
 
   const [form, setForm] = useState<SessionForm | null>(null);
   const [error, setError] = useState<string | null>(null);
