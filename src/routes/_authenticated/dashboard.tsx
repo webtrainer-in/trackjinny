@@ -997,6 +997,7 @@ function TaskRow({
   isActive,
   totalSeconds,
   entryCount,
+  hasAutoStopped,
   onStart,
   onDelete,
   onComplete,
@@ -1009,6 +1010,7 @@ function TaskRow({
   isActive: boolean;
   totalSeconds: number;
   entryCount: number;
+  hasAutoStopped: boolean;
   onStart: () => void;
   onDelete: () => void;
   onComplete: () => void;
