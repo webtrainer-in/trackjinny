@@ -63,6 +63,7 @@ import {
   Check,
   X,
   Pause,
+  AlertTriangle,
 } from "lucide-react";
 import {
   DropdownMenu,
