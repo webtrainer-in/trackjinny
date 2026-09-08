@@ -103,6 +103,9 @@ function TaskDetailPage() {
       };
       if (vars.entryId) {
         await updateEntryFn({ data: { entryId: vars.entryId, ...payload } });
+        if (vars.autoStopped) {
+          await clearFlagFn({ data: { entryId: vars.entryId } });
+        }
       } else {
         await createEntryFn({ data: { taskId, ...payload } });
       }
