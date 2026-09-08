@@ -1070,6 +1070,12 @@ function TaskRow({
             {task.name}
           </Link>
           {isActive && <Badge variant="default">Active</Badge>}
+          {hasAutoStopped && (
+            <Badge variant="destructive" className="gap-1" title="This task has an auto-stopped session that needs review">
+              <AlertTriangle className="h-3 w-3" />
+              <span className="hidden sm:inline">Needs review</span>
+            </Badge>
+          )}
         </div>
         {task.description && (
           <p className="truncate text-sm text-muted-foreground">{task.description}</p>
