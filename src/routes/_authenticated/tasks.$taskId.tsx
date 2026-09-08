@@ -278,6 +278,7 @@ function TaskDetailPage() {
                             endedAt: toLocalInput(new Date(entry.ended_at!)),
                             breakMinutes: String(Math.round(breakSeconds / 60)),
                             note: entry.note ?? "",
+                            autoStopped,
                           });
                         }}
                       >
