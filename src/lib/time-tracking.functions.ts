@@ -458,21 +458,22 @@ export const getTaskTotals = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("time_entries")
-      .select("task_id, duration_seconds, started_at, ended_at")
+      .select("task_id, duration_seconds, started_at, ended_at, auto_stopped")
       .eq("user_id", context.userId);
 
     if (error) throw new Error(error.message);
 
-    const totals: Record<string, { totalSeconds: number; entryCount: number }> = {};
+    const totals: Record<string, { totalSeconds: number; entryCount: number; hasAutoStopped: boolean }> = {};
     for (const entry of data ?? []) {
       const seconds =
         entry.duration_seconds ??
         (entry.ended_at
           ? 0
           : Math.round((Date.now() - new Date(entry.started_at).getTime()) / 1000));
-      const current = totals[entry.task_id] ?? { totalSeconds: 0, entryCount: 0 };
+      const current = totals[entry.task_id] ?? { totalSeconds: 0, entryCount: 0, hasAutoStopped: false };
       current.totalSeconds += seconds;
       current.entryCount += 1;
+      if (entry.auto_stopped) current.hasAutoStopped = true;
       totals[entry.task_id] = current;
     }
     return totals;
