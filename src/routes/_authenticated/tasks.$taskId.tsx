@@ -64,6 +64,7 @@ type SessionForm = {
   endedAt: string;
   breakMinutes: string;
   note: string;
+  autoStopped?: boolean;
 };
 
 function TaskDetailPage() {
