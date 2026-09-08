@@ -8,6 +8,7 @@ import {
   updateTimeEntryTimes,
   deleteTimeEntry,
   setTaskCompleted,
+  clearAutoStopFlag,
 } from "@/lib/time-tracking.functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +64,7 @@ type SessionForm = {
   endedAt: string;
   breakMinutes: string;
   note: string;
+  autoStopped?: boolean;
 };
 
 function TaskDetailPage() {
@@ -73,6 +75,7 @@ function TaskDetailPage() {
   const updateEntryFn = useServerFn(updateTimeEntryTimes);
   const deleteEntryFn = useServerFn(deleteTimeEntry);
   const completeTaskFn = useServerFn(setTaskCompleted);
+  const clearFlagFn = useServerFn(clearAutoStopFlag);
 
   const [form, setForm] = useState<SessionForm | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +104,9 @@ function TaskDetailPage() {
       };
       if (vars.entryId) {
         await updateEntryFn({ data: { entryId: vars.entryId, ...payload } });
+        if (vars.autoStopped) {
+          await clearFlagFn({ data: { entryId: vars.entryId } });
+        }
       } else {
         await createEntryFn({ data: { taskId, ...payload } });
       }
@@ -272,6 +278,7 @@ function TaskDetailPage() {
                             endedAt: toLocalInput(new Date(entry.ended_at!)),
                             breakMinutes: String(Math.round(breakSeconds / 60)),
                             note: entry.note ?? "",
+                            autoStopped,
                           });
                         }}
                       >
