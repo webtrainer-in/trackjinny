@@ -778,13 +778,14 @@ function DashboardPage() {
                     </p>
                   ) : (
                     group.tasks.map((task) => (
-                      <TaskRow
+                    <TaskRow
                         key={task.id}
                         task={task}
                         projects={projects}
                         isActive={activeEntryQuery.data?.task_id === task.id}
                         totalSeconds={taskTotalsQuery.data?.[task.id]?.totalSeconds ?? 0}
                         entryCount={taskTotalsQuery.data?.[task.id]?.entryCount ?? 0}
+                        hasAutoStopped={taskTotalsQuery.data?.[task.id]?.hasAutoStopped ?? false}
                         onStart={() => handleStart(task.id)}
                         onDelete={() =>
                           setDeleteConfirm({ type: "task", id: task.id, name: task.name })
