@@ -63,6 +63,7 @@ import {
   Check,
   X,
   Pause,
+  AlertTriangle,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -777,13 +778,14 @@ function DashboardPage() {
                     </p>
                   ) : (
                     group.tasks.map((task) => (
-                      <TaskRow
+                    <TaskRow
                         key={task.id}
                         task={task}
                         projects={projects}
                         isActive={activeEntryQuery.data?.task_id === task.id}
                         totalSeconds={taskTotalsQuery.data?.[task.id]?.totalSeconds ?? 0}
                         entryCount={taskTotalsQuery.data?.[task.id]?.entryCount ?? 0}
+                        hasAutoStopped={taskTotalsQuery.data?.[task.id]?.hasAutoStopped ?? false}
                         onStart={() => handleStart(task.id)}
                         onDelete={() =>
                           setDeleteConfirm({ type: "task", id: task.id, name: task.name })
@@ -995,6 +997,7 @@ function TaskRow({
   isActive,
   totalSeconds,
   entryCount,
+  hasAutoStopped,
   onStart,
   onDelete,
   onComplete,
@@ -1007,6 +1010,7 @@ function TaskRow({
   isActive: boolean;
   totalSeconds: number;
   entryCount: number;
+  hasAutoStopped: boolean;
   onStart: () => void;
   onDelete: () => void;
   onComplete: () => void;
@@ -1066,6 +1070,12 @@ function TaskRow({
             {task.name}
           </Link>
           {isActive && <Badge variant="default">Active</Badge>}
+          {hasAutoStopped && (
+            <Badge variant="destructive" className="gap-1" title="This task has an auto-stopped session that needs review">
+              <AlertTriangle className="h-3 w-3" />
+              <span className="hidden sm:inline">Needs review</span>
+            </Badge>
+          )}
         </div>
         {task.description && (
           <p className="truncate text-sm text-muted-foreground">{task.description}</p>
