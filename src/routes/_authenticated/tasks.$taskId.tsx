@@ -8,6 +8,7 @@ import {
   updateTimeEntryTimes,
   deleteTimeEntry,
   setTaskCompleted,
+  clearAutoStopFlag,
 } from "@/lib/time-tracking.functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
