@@ -490,6 +490,43 @@ export const getTodaySummary = createServerFn({ method: "GET" })
     };
   });
 
+export const getWeeklySummary = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+
+    const { data, error } = await context.supabase
+      .from("time_entries")
+      .select("started_at, ended_at, duration_seconds")
+      .eq("user_id", context.userId)
+      .gte("started_at", start.toISOString())
+      .lt("started_at", end.toISOString());
+
+    if (error) throw new Error(error.message);
+
+    const days: { date: string; seconds: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      days.push({
+        date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+        seconds: 0,
+      });
+    }
+
+    for (const entry of data ?? []) {
+      const started = new Date(entry.started_at);
+      const key = `${started.getFullYear()}-${String(started.getMonth() + 1).padStart(2, "0")}-${String(started.getDate()).padStart(2, "0")}`;
+      const seconds =
+        entry.duration_seconds ??
+        (entry.ended_at ? 0 : Math.round((Date.now() - started.getTime()) / 1000));
+      const day = days.find((d) => d.date === key);
+      if (day) day.seconds += seconds;
+    }
+    return days;
+  });
+
 export const getTaskTotals = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
