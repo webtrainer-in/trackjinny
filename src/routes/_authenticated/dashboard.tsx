@@ -522,14 +522,50 @@ function DashboardPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Date</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Date & Time</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-2 text-3xl font-bold tracking-tight">
               <Calendar className="h-6 w-6 text-muted-foreground" />
-              {format(new Date(), "MMM d")}
+              {format(now, "MMM d")}
             </div>
-            <p className="text-xs text-muted-foreground">{format(new Date(), "EEEE")}</p>
+            <p className="text-xs text-muted-foreground">
+              {format(now, "EEEE")} · <span className="font-mono tabular-nums">{format(now, "hh:mm:ss a")}</span>
+            </p>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <Clock className="h-4 w-4" /> Last 7 days · {formatDuration(weeklyTotal)} total
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {weeklyDays.map((day) => {
+              const d = new Date(day.date + "T00:00:00");
+              const isToday = format(d, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd");
+              const todayActive = isToday ? activeDuration : 0;
+              const seconds = day.seconds + todayActive;
+              return (
+                <div key={day.date} className="flex items-center gap-3">
+                  <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                    {isToday ? "Today" : format(d, "EEE, MMM d")}
+                  </span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all"
+                      style={{ width: `${Math.min(100, (seconds / weeklyMax) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="w-16 shrink-0 text-right text-xs font-medium tabular-nums">
+                    {formatDuration(seconds)}
+                  </span>
+                </div>
+              );
+            })}
           </CardContent>
         </Card>
       </section>
