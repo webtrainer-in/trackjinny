@@ -170,6 +170,12 @@ function formatDuration(totalSeconds: number) {
   return `${hours}h ${minutes}m ${seconds}s`;
 }
 
+function formatDurationHm(totalSeconds: number) {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  return `${hours}h ${minutes}m`;
+}
+
 function DashboardPage() {
   const queryClient = useQueryClient();
   const [newTaskName, setNewTaskName] = useState("");
@@ -258,7 +264,6 @@ function DashboardPage() {
     refetchInterval: 60000,
   });
   const weeklyDays = weeklySummaryQuery.data ?? [];
-  const weeklyMax = Math.max(...weeklyDays.map((d) => d.seconds), 1);
   const weeklyTotal = weeklyDays.reduce((s, d) => s + d.seconds, 0);
 
   useEffect(() => {
@@ -540,32 +545,36 @@ function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-              <Clock className="h-4 w-4" /> Last 7 days · {formatDuration(weeklyTotal)} total
+              <Clock className="h-4 w-4" /> Last 7 days · {formatDurationHm(weeklyTotal)} total
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2">
-            {weeklyDays.map((day) => {
-              const d = new Date(day.date + "T00:00:00");
-              const isToday = format(d, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd");
-              const todayActive = isToday ? activeDuration : 0;
-              const seconds = day.seconds + todayActive;
-              return (
-                <div key={day.date} className="flex items-center gap-3">
-                  <span className="w-20 shrink-0 text-xs text-muted-foreground">
-                    {isToday ? "Today" : format(d, "EEE, MMM d")}
-                  </span>
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all"
-                      style={{ width: `${Math.min(100, (seconds / weeklyMax) * 100)}%` }}
-                    />
+          <CardContent>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {weeklyDays.map((day) => {
+                const d = new Date(day.date + "T00:00:00");
+                const isToday = format(d, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd");
+                const todayActive = isToday ? activeDuration : 0;
+                const seconds = day.seconds + todayActive;
+                return (
+                  <div
+                    key={day.date}
+                    className={
+                      "flex min-w-[4.5rem] flex-col items-center justify-center rounded-lg border px-2 py-2 text-center " +
+                      (isToday
+                        ? "border-primary bg-primary/10"
+                        : "border-muted bg-muted/40")
+                    }
+                  >
+                    <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                      {isToday ? "Today" : format(d, "EEE")}
+                    </span>
+                    <span className="text-sm font-bold tabular-nums">
+                      {formatDurationHm(seconds)}
+                    </span>
                   </div>
-                  <span className="w-16 shrink-0 text-right text-xs font-medium tabular-nums">
-                    {formatDuration(seconds)}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </CardContent>
         </Card>
       </section>
