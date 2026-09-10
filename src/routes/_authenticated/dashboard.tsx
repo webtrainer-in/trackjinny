@@ -264,7 +264,6 @@ function DashboardPage() {
     refetchInterval: 60000,
   });
   const weeklyDays = weeklySummaryQuery.data ?? [];
-  const weeklyMax = Math.max(...weeklyDays.map((d) => d.seconds), 1);
   const weeklyTotal = weeklyDays.reduce((s, d) => s + d.seconds, 0);
 
   useEffect(() => {
