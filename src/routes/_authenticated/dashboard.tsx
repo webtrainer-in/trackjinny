@@ -170,6 +170,12 @@ function formatDuration(totalSeconds: number) {
   return `${hours}h ${minutes}m ${seconds}s`;
 }
 
+function formatDurationHm(totalSeconds: number) {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  return `${hours}h ${minutes}m`;
+}
+
 function DashboardPage() {
   const queryClient = useQueryClient();
   const [newTaskName, setNewTaskName] = useState("");
