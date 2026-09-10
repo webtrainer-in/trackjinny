@@ -290,8 +290,45 @@ export const getActiveTimeEntry = createServerFn({ method: "GET" })
       .single();
 
     if (error && error.code !== "PGRST116") throw new Error(error.message);
-    return data ?? null;
+    if (!data) return null;
+
+    // Safety net: if the browser was closed while a timer kept running past the
+    // configured continuous-work limit (plus grace), stop it retroactively and
+    // flag it so the user can correct the hours.
+    if (!data.paused_at) {
+      const { data: settings } = await context.supabase
+        .from("app_settings")
+        .select("max_session_minutes, grace_minutes")
+        .eq("id", true)
+        .maybeSingle();
+
+      const limitSeconds =
+        ((settings?.max_session_minutes ?? 240) + (settings?.grace_minutes ?? 5)) * 60;
+      const breakSeconds = data.break_seconds ?? 0;
+      const startedMs = new Date(data.started_at).getTime();
+      const workedSeconds = Math.round((Date.now() - startedMs) / 1000) - breakSeconds;
+
+      if (workedSeconds > limitSeconds) {
+        const endedAt = new Date(startedMs + (limitSeconds + breakSeconds) * 1000).toISOString();
+        const { error: stopError } = await context.supabase
+          .from("time_entries")
+          .update({
+            ended_at: endedAt,
+            duration_seconds: limitSeconds,
+            paused_at: null,
+            pause_minutes: null,
+            auto_stopped: true,
+          })
+          .eq("id", data.id)
+          .eq("user_id", context.userId);
+        if (stopError) throw new Error(stopError.message);
+        return null;
+      }
+    }
+
+    return data;
   });
+
 
 export const getRecentTimeEntries = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
