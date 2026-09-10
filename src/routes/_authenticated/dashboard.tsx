@@ -23,6 +23,7 @@ import {
   setTaskCompleted,
   getWorkLimits,
   autoStopTimeEntry,
+  getWeeklySummary,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -249,6 +250,16 @@ function DashboardPage() {
     queryKey: ["work-limits"],
     queryFn: fetchWorkLimits,
   });
+
+  const fetchWeeklySummary = useServerFn(getWeeklySummary);
+  const weeklySummaryQuery = useQuery({
+    queryKey: ["weekly-summary"],
+    queryFn: fetchWeeklySummary,
+    refetchInterval: 60000,
+  });
+  const weeklyDays = weeklySummaryQuery.data ?? [];
+  const weeklyMax = Math.max(...weeklyDays.map((d) => d.seconds), 1);
+  const weeklyTotal = weeklyDays.reduce((s, d) => s + d.seconds, 0);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
