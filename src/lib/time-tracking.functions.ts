@@ -474,14 +474,25 @@ export const getTodaySummary = createServerFn({ method: "GET" })
     // Include active entry duration
     const { data: active } = await context.supabase
       .from("time_entries")
-      .select("started_at")
+      .select("started_at, break_seconds, paused_at")
       .eq("user_id", context.userId)
       .is("ended_at", null)
       .limit(1)
       .single();
 
+    let activeBreakSeconds = active?.break_seconds ?? 0;
+    if (active?.paused_at) {
+      activeBreakSeconds += Math.max(
+        0,
+        Math.round((now.getTime() - new Date(active.paused_at).getTime()) / 1000),
+      );
+    }
     const activeSeconds = active
-      ? Math.round((now.getTime() - new Date(active.started_at).getTime()) / 1000)
+      ? Math.max(
+          0,
+          Math.round((now.getTime() - new Date(active.started_at).getTime()) / 1000) -
+            activeBreakSeconds,
+        )
       : 0;
 
     return {
