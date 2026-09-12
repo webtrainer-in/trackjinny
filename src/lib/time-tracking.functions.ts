@@ -518,9 +518,21 @@ export const getWeeklySummary = createServerFn({ method: "GET" })
     for (const entry of data ?? []) {
       const started = new Date(entry.started_at);
       const key = `${started.getFullYear()}-${String(started.getMonth() + 1).padStart(2, "0")}-${String(started.getDate()).padStart(2, "0")}`;
-      const seconds =
-        entry.duration_seconds ??
-        (entry.ended_at ? 0 : Math.round((Date.now() - started.getTime()) / 1000));
+      // Net work time: subtract recorded breaks (and any ongoing pause) so the
+      // weekly totals match the dashboard's Today card for the active session.
+      let breakSeconds = entry.break_seconds ?? 0;
+      if (!entry.ended_at && entry.paused_at) {
+        breakSeconds += Math.max(
+          0,
+          Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000),
+        );
+      }
+      const seconds = Math.max(
+        0,
+        (entry.duration_seconds ??
+          (entry.ended_at ? 0 : Math.round((Date.now() - started.getTime()) / 1000))) -
+          (entry.duration_seconds == null ? breakSeconds : 0),
+      );
       const day = days.find((d) => d.date === key);
       if (day) day.seconds += seconds;
     }
