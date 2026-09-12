@@ -553,8 +553,9 @@ function DashboardPage() {
               {weeklyDays.map((day) => {
                 const d = new Date(day.date + "T00:00:00");
                 const isToday = format(d, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd");
-                const todayActive = isToday ? activeDuration : 0;
-                const seconds = day.seconds + todayActive;
+                // The server-side weekly summary already includes the active
+                // session's elapsed time, so don't add it again here.
+                const seconds = day.seconds;
                 return (
                   <div
                     key={day.date}
