@@ -474,14 +474,25 @@ export const getTodaySummary = createServerFn({ method: "GET" })
     // Include active entry duration
     const { data: active } = await context.supabase
       .from("time_entries")
-      .select("started_at")
+      .select("started_at, break_seconds, paused_at")
       .eq("user_id", context.userId)
       .is("ended_at", null)
       .limit(1)
       .single();
 
+    let activeBreakSeconds = active?.break_seconds ?? 0;
+    if (active?.paused_at) {
+      activeBreakSeconds += Math.max(
+        0,
+        Math.round((now.getTime() - new Date(active.paused_at).getTime()) / 1000),
+      );
+    }
     const activeSeconds = active
-      ? Math.round((now.getTime() - new Date(active.started_at).getTime()) / 1000)
+      ? Math.max(
+          0,
+          Math.round((now.getTime() - new Date(active.started_at).getTime()) / 1000) -
+            activeBreakSeconds,
+        )
       : 0;
 
     return {
@@ -499,7 +510,7 @@ export const getWeeklySummary = createServerFn({ method: "GET" })
 
     const { data, error } = await context.supabase
       .from("time_entries")
-      .select("started_at, ended_at, duration_seconds")
+      .select("started_at, ended_at, duration_seconds, break_seconds, paused_at")
       .eq("user_id", context.userId)
       .gte("started_at", start.toISOString())
       .lt("started_at", end.toISOString());
@@ -518,9 +529,21 @@ export const getWeeklySummary = createServerFn({ method: "GET" })
     for (const entry of data ?? []) {
       const started = new Date(entry.started_at);
       const key = `${started.getFullYear()}-${String(started.getMonth() + 1).padStart(2, "0")}-${String(started.getDate()).padStart(2, "0")}`;
-      const seconds =
-        entry.duration_seconds ??
-        (entry.ended_at ? 0 : Math.round((Date.now() - started.getTime()) / 1000));
+      // Net work time: subtract recorded breaks (and any ongoing pause) so the
+      // weekly totals match the dashboard's Today card for the active session.
+      let breakSeconds = entry.break_seconds ?? 0;
+      if (!entry.ended_at && entry.paused_at) {
+        breakSeconds += Math.max(
+          0,
+          Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000),
+        );
+      }
+      const seconds = Math.max(
+        0,
+        (entry.duration_seconds ??
+          (entry.ended_at ? 0 : Math.round((Date.now() - started.getTime()) / 1000))) -
+          (entry.duration_seconds == null ? breakSeconds : 0),
+      );
       const day = days.find((d) => d.date === key);
       if (day) day.seconds += seconds;
     }
