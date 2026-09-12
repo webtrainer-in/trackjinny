@@ -499,7 +499,7 @@ export const getWeeklySummary = createServerFn({ method: "GET" })
 
     const { data, error } = await context.supabase
       .from("time_entries")
-      .select("started_at, ended_at, duration_seconds")
+      .select("started_at, ended_at, duration_seconds, break_seconds, paused_at")
       .eq("user_id", context.userId)
       .gte("started_at", start.toISOString())
       .lt("started_at", end.toISOString());
