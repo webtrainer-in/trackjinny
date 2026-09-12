@@ -549,7 +549,7 @@ function DashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="flex justify-center gap-2 overflow-x-auto pb-1">
               {weeklyDays.map((day) => {
                 const d = new Date(day.date + "T00:00:00");
                 const isToday = format(d, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd");
