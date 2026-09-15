@@ -935,3 +935,88 @@ export const clearAutoStopFlag = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { success: true };
   });
+
+const projectTimezoneSchema = z.object({
+  projectId: z.string().uuid(),
+  timezone: z.string().max(80).nullable(),
+});
+
+export const setProjectTimezone = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => projectTimezoneSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("projects")
+      .update({ client_timezone: data.timezone })
+      .eq("id", data.projectId)
+      .eq("user_id", context.userId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+const sessionScheduleSchema = z.object({
+  taskId: z.string().uuid().optional(),
+  projectId: z.string().uuid().optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
+
+export const getSessionSchedule = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => sessionScheduleSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const { data: tasks, error: tasksError } = await context.supabase
+      .from("tasks")
+      .select("id, name, project_id")
+      .eq("user_id", context.userId);
+    if (tasksError) throw new Error(tasksError.message);
+
+    const { data: projects, error: projectsError } = await context.supabase
+      .from("projects")
+      .select("id, name, client_timezone")
+      .eq("user_id", context.userId);
+    if (projectsError) throw new Error(projectsError.message);
+
+    const projectMap = new Map((projects ?? []).map((p) => [p.id, p]));
+    let taskList = tasks ?? [];
+    if (data.taskId) taskList = taskList.filter((t) => t.id === data.taskId);
+    if (data.projectId) taskList = taskList.filter((t) => t.project_id === data.projectId);
+    const taskMap = new Map(taskList.map((t) => [t.id, t]));
+    if (taskMap.size === 0) return [];
+
+    let query = context.supabase
+      .from("time_entries")
+      .select("id, task_id, started_at, ended_at, duration_seconds, break_seconds, note")
+      .eq("user_id", context.userId)
+      .in("task_id", Array.from(taskMap.keys()))
+      .not("ended_at", "is", null)
+      .order("started_at", { ascending: true });
+
+    if (data.from) query = query.gte("started_at", data.from);
+    if (data.to) query = query.lt("started_at", data.to);
+
+    const { data: entries, error } = await query.limit(2000);
+    if (error) throw new Error(error.message);
+
+    let cumulative = 0;
+    return (entries ?? []).map((entry, index) => {
+      const task = taskMap.get(entry.task_id);
+      const project = task?.project_id ? projectMap.get(task.project_id) ?? null : null;
+      const seconds = Math.max((entry.duration_seconds ?? 0) - (entry.break_seconds ?? 0), 0);
+      cumulative += seconds;
+      return {
+        index: index + 1,
+        entryId: entry.id,
+        taskId: entry.task_id,
+        taskName: task?.name ?? "Unknown task",
+        projectName: project?.name ?? null,
+        clientTimezone: project?.client_timezone ?? null,
+        startedAt: entry.started_at,
+        endedAt: entry.ended_at,
+        durationSeconds: seconds,
+        cumulativeSeconds: cumulative,
+        note: entry.note ?? null,
+      };
+    });
+  });
