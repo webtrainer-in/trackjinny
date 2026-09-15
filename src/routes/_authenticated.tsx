@@ -2,7 +2,7 @@ import { createFileRoute, Outlet, redirect, useNavigate, Link } from "@tanstack/
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Clock, LayoutDashboard, History, LogOut, Menu, BarChart3, ShieldCheck } from "lucide-react";
+import { Clock, LayoutDashboard, History, LogOut, Menu, BarChart3, ShieldCheck, CalendarClock } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getIsAdmin } from "@/lib/time-tracking.functions";
@@ -42,6 +42,7 @@ function AuthenticatedLayout() {
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { to: "/history", label: "History", icon: History },
     { to: "/report", label: "Report", icon: BarChart3 },
+    { to: "/schedule", label: "Schedule", icon: CalendarClock },
     ...(adminQuery.data ? [{ to: "/admin", label: "Admin", icon: ShieldCheck }] : []),
   ];
 
