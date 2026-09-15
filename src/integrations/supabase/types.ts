@@ -61,6 +61,7 @@ export type Database = {
       }
       projects: {
         Row: {
+          client_timezone: string | null
           color: string | null
           created_at: string
           id: string
@@ -69,6 +70,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          client_timezone?: string | null
           color?: string | null
           created_at?: string
           id?: string
@@ -77,6 +79,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          client_timezone?: string | null
           color?: string | null
           created_at?: string
           id?: string
