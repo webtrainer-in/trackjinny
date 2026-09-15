@@ -24,6 +24,7 @@ import {
   getWorkLimits,
   autoStopTimeEntry,
   getWeeklySummary,
+  setProjectTimezone,
 } from "@/lib/time-tracking.functions";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
