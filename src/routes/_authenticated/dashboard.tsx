@@ -91,6 +91,30 @@ type TaskRow = Awaited<ReturnType<typeof getTasks>>[number];
 type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
 
 const NO_PROJECT = "none";
+const NO_TIMEZONE = "none";
+
+const TIMEZONES: string[] = (() => {
+  try {
+    const supported = (
+      Intl as unknown as { supportedValuesOf?: (k: string) => string[] }
+    ).supportedValuesOf?.("timeZone");
+    if (supported?.length) return supported;
+  } catch {
+    // fall through to the curated list below
+  }
+  return [
+    "Asia/Kolkata",
+    "America/Chicago",
+    "America/New_York",
+    "America/Los_Angeles",
+    "Europe/London",
+    "Europe/Berlin",
+    "Asia/Dubai",
+    "Asia/Singapore",
+    "Australia/Sydney",
+    "UTC",
+  ];
+})();
 const DEFAULT_BREAK_KEY = "default-break-minutes";
 
 // Shared AudioContext — created once and unlocked on the first user gesture
