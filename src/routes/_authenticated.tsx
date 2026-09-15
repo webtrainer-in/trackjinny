@@ -42,6 +42,7 @@ function AuthenticatedLayout() {
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { to: "/history", label: "History", icon: History },
     { to: "/report", label: "Report", icon: BarChart3 },
+    { to: "/schedule", label: "Schedule", icon: CalendarClock },
     ...(adminQuery.data ? [{ to: "/admin", label: "Admin", icon: ShieldCheck }] : []),
   ];
 
