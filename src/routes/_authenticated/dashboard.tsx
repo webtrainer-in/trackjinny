@@ -327,6 +327,16 @@ function DashboardPage() {
     },
   });
 
+  const setProjectTimezoneFn = useServerFn(setProjectTimezone);
+  const projectTimezoneMutation = useMutation({
+    mutationFn: (vars: { projectId: string; timezone: string | null }) =>
+      setProjectTimezoneFn({ data: vars }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      toast.success("Client timezone updated");
+    },
+  });
+
   const renameTaskMutation = useMutation({
     mutationFn: (vars: { taskId: string; name: string }) => renameTaskFn({ data: vars }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
