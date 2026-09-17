@@ -86,35 +86,12 @@ import {
 } from "@/components/ui/select";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { TimezoneSelect } from "@/components/timezone-select";
 
 type TaskRow = Awaited<ReturnType<typeof getTasks>>[number];
 type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
 
 const NO_PROJECT = "none";
-const NO_TIMEZONE = "none";
-
-const TIMEZONES: string[] = (() => {
-  try {
-    const supported = (
-      Intl as unknown as { supportedValuesOf?: (k: string) => string[] }
-    ).supportedValuesOf?.("timeZone");
-    if (supported?.length) return supported;
-  } catch {
-    // fall through to the curated list below
-  }
-  return [
-    "Asia/Kolkata",
-    "America/Chicago",
-    "America/New_York",
-    "America/Los_Angeles",
-    "Europe/London",
-    "Europe/Berlin",
-    "Asia/Dubai",
-    "Asia/Singapore",
-    "Australia/Sydney",
-    "UTC",
-  ];
-})();
 const DEFAULT_BREAK_KEY = "default-break-minutes";
 
 // Shared AudioContext — created once and unlocked on the first user gesture
@@ -835,30 +812,16 @@ function DashboardPage() {
                         </div>
                         {group.project && (
                           <div className="flex items-center gap-1">
-                            <Select
-                              value={group.project.client_timezone ?? NO_TIMEZONE}
-                              onValueChange={(value) =>
+                            <TimezoneSelect
+                              value={group.project.client_timezone}
+                              onChange={(tz) =>
                                 projectTimezoneMutation.mutate({
                                   projectId: group.project!.id,
-                                  timezone: value === NO_TIMEZONE ? null : value,
+                                  timezone: tz,
                                 })
                               }
-                            >
-                              <SelectTrigger
-                                className="h-8 w-[190px] text-xs"
-                                aria-label={`Client timezone for ${group.project.name}`}
-                              >
-                                <SelectValue placeholder="Client timezone" />
-                              </SelectTrigger>
-                              <SelectContent className="max-h-72">
-                                <SelectItem value={NO_TIMEZONE}>No client timezone</SelectItem>
-                                {TIMEZONES.map((tz) => (
-                                  <SelectItem key={tz} value={tz}>
-                                    {tz}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                              ariaLabel={`Client timezone for ${group.project.name}`}
+                            />
                             <Button
                               size="icon"
                               variant="ghost"
