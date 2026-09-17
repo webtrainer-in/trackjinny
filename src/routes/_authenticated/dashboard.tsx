@@ -835,30 +835,16 @@ function DashboardPage() {
                         </div>
                         {group.project && (
                           <div className="flex items-center gap-1">
-                            <Select
-                              value={group.project.client_timezone ?? NO_TIMEZONE}
-                              onValueChange={(value) =>
+                            <TimezoneSelect
+                              value={group.project.client_timezone}
+                              onChange={(tz) =>
                                 projectTimezoneMutation.mutate({
                                   projectId: group.project!.id,
-                                  timezone: value === NO_TIMEZONE ? null : value,
+                                  timezone: tz,
                                 })
                               }
-                            >
-                              <SelectTrigger
-                                className="h-8 w-[190px] text-xs"
-                                aria-label={`Client timezone for ${group.project.name}`}
-                              >
-                                <SelectValue placeholder="Client timezone" />
-                              </SelectTrigger>
-                              <SelectContent className="max-h-72">
-                                <SelectItem value={NO_TIMEZONE}>No client timezone</SelectItem>
-                                {TIMEZONES.map((tz) => (
-                                  <SelectItem key={tz} value={tz}>
-                                    {tz}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                              ariaLabel={`Client timezone for ${group.project.name}`}
+                            />
                             <Button
                               size="icon"
                               variant="ghost"
