@@ -766,7 +766,7 @@ function DashboardPage() {
               );
               return (
                 <div key={group.project?.id ?? "ungrouped"} className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-y-2">
                     {group.project && editingProjectId === group.project.id ? (
                       <form
                         className="flex flex-1 items-center gap-2"
@@ -811,7 +811,7 @@ function DashboardPage() {
                           </span>
                         </div>
                         {group.project && (
-                          <div className="flex items-center gap-1">
+                          <div className="flex w-full items-center gap-1 min-w-0 sm:w-auto sm:flex-1 sm:justify-end">
                             <TimezoneSelect
                               value={group.project.client_timezone}
                               onChange={(tz) =>
