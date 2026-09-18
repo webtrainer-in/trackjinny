@@ -1169,13 +1169,13 @@ function TaskRow({
             <Play className="h-4 w-4" />
           </Button>
         )}
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button size="icon" variant="ghost">
+            <Button size="icon" variant="ghost" onClick={(e) => e.currentTarget.blur()}>
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="max-w-[calc(100vw-1.5rem)]">
             <DropdownMenuItem asChild>
               <Link to="/tasks/$taskId" params={{ taskId: task.id }}>
                 <ListChecks className="mr-2 h-4 w-4" />
