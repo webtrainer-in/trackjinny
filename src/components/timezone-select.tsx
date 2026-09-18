@@ -114,7 +114,7 @@ export function TimezoneSelect({ value, onChange, className, ariaLabel }: Timezo
           role="combobox"
           aria-expanded={open}
           aria-label={ariaLabel ?? "Client timezone"}
-          className={cn("h-8 w-[240px] justify-between text-xs font-normal", className)}
+          className={cn("h-8 min-w-0 w-full sm:w-[240px] justify-between text-xs font-normal", className)}
         >
           <span className="truncate">{timezoneLabel(value)}</span>
           <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />

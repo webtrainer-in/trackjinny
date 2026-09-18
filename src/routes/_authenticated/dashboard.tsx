@@ -766,7 +766,7 @@ function DashboardPage() {
               );
               return (
                 <div key={group.project?.id ?? "ungrouped"} className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-y-2">
                     {group.project && editingProjectId === group.project.id ? (
                       <form
                         className="flex flex-1 items-center gap-2"
@@ -811,7 +811,7 @@ function DashboardPage() {
                           </span>
                         </div>
                         {group.project && (
-                          <div className="flex items-center gap-1">
+                          <div className="flex w-full items-center gap-1 min-w-0 sm:w-auto sm:flex-1 sm:justify-end">
                             <TimezoneSelect
                               value={group.project.client_timezone}
                               onChange={(tz) =>
@@ -1169,13 +1169,13 @@ function TaskRow({
             <Play className="h-4 w-4" />
           </Button>
         )}
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button size="icon" variant="ghost">
+            <Button size="icon" variant="ghost" onClick={(e) => e.currentTarget.blur()}>
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="max-w-[calc(100vw-1.5rem)]">
             <DropdownMenuItem asChild>
               <Link to="/tasks/$taskId" params={{ taskId: task.id }}>
                 <ListChecks className="mr-2 h-4 w-4" />
