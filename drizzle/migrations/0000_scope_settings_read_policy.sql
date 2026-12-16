@@ -1,0 +1,2 @@
+DROP POLICY IF EXISTS "Anyone signed in can read settings" ON public.app_settings;
+CREATE POLICY "Signed-in users can read shared settings" ON public.app_settings FOR SELECT TO authenticated USING (id = true);
