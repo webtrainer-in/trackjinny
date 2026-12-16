@@ -1,6 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  getAutoStopDetails,
+  getLiveWorkedSeconds,
+} from "@/lib/time-tracking.logic";
 
 const taskSchema = z.object({
   name: z.string().min(1).max(200),
@@ -302,27 +306,46 @@ export const getActiveTimeEntry = createServerFn({ method: "GET" })
         .eq("id", true)
         .maybeSingle();
 
-      const limitSeconds =
-        ((settings?.max_session_minutes ?? 240) + (settings?.grace_minutes ?? 5)) * 60;
-      const breakSeconds = data.break_seconds ?? 0;
-      const startedMs = new Date(data.started_at).getTime();
-      const workedSeconds = Math.round((Date.now() - startedMs) / 1000) - breakSeconds;
+      const autoStop = getAutoStopDetails(
+        {
+          startedAt: data.started_at,
+          continuousWorkStartedAt: data.continuous_work_started_at,
+          breakSeconds: data.break_seconds,
+          pausedAt: data.paused_at,
+        },
+        (settings?.max_session_minutes ?? 240) * 60,
+        (settings?.grace_minutes ?? 5) * 60,
+      );
 
-      if (workedSeconds > limitSeconds) {
-        const endedAt = new Date(startedMs + (limitSeconds + breakSeconds) * 1000).toISOString();
-        const { error: stopError } = await context.supabase
+      if (autoStop) {
+        const { data: stoppedEntry, error: stopError } = await context.supabase
           .from("time_entries")
           .update({
-            ended_at: endedAt,
-            duration_seconds: limitSeconds,
+            ended_at: autoStop.endedAt,
+            duration_seconds: autoStop.durationSeconds,
             paused_at: null,
             pause_minutes: null,
             auto_stopped: true,
           })
           .eq("id", data.id)
-          .eq("user_id", context.userId);
+          .eq("user_id", context.userId)
+          .is("ended_at", null)
+          .is("paused_at", null)
+          .select("id")
+          .maybeSingle();
         if (stopError) throw new Error(stopError.message);
-        return null;
+        if (stoppedEntry) return null;
+
+        const { data: refreshed, error: refreshError } = await context.supabase
+          .from("time_entries")
+          .select("*, tasks(name)")
+          .eq("user_id", context.userId)
+          .is("ended_at", null)
+          .order("started_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (refreshError) throw new Error(refreshError.message);
+        return refreshed;
       }
     }
 
@@ -391,12 +414,15 @@ export const startTimeEntry = createServerFn({ method: "POST" })
         .eq("id", active.id);
     }
 
+    const startedAt = new Date().toISOString();
     const { data: entry, error } = await context.supabase
       .from("time_entries")
       .insert({
         user_id: context.userId,
         task_id: data.taskId,
         note: data.note ?? null,
+        started_at: startedAt,
+        continuous_work_started_at: startedAt,
       })
       .select("*, tasks(name)") // cast in UI
       .single();
@@ -480,18 +506,14 @@ export const getTodaySummary = createServerFn({ method: "GET" })
       .limit(1)
       .single();
 
-    let activeBreakSeconds = active?.break_seconds ?? 0;
-    if (active?.paused_at) {
-      activeBreakSeconds += Math.max(
-        0,
-        Math.round((now.getTime() - new Date(active.paused_at).getTime()) / 1000),
-      );
-    }
     const activeSeconds = active
-      ? Math.max(
-          0,
-          Math.round((now.getTime() - new Date(active.started_at).getTime()) / 1000) -
-            activeBreakSeconds,
+      ? getLiveWorkedSeconds(
+          {
+            startedAt: active.started_at,
+            breakSeconds: active.break_seconds,
+            pausedAt: active.paused_at,
+          },
+          now.getTime(),
         )
       : 0;
 
@@ -529,20 +551,19 @@ export const getWeeklySummary = createServerFn({ method: "GET" })
     for (const entry of data ?? []) {
       const started = new Date(entry.started_at);
       const key = `${started.getFullYear()}-${String(started.getMonth() + 1).padStart(2, "0")}-${String(started.getDate()).padStart(2, "0")}`;
-      // Net work time: subtract recorded breaks (and any ongoing pause) so the
-      // weekly totals match the dashboard's Today card for the active session.
-      let breakSeconds = entry.break_seconds ?? 0;
-      if (!entry.ended_at && entry.paused_at) {
-        breakSeconds += Math.max(
-          0,
-          Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000),
-        );
-      }
       const seconds = Math.max(
         0,
         (entry.duration_seconds ??
-          (entry.ended_at ? 0 : Math.round((Date.now() - started.getTime()) / 1000))) -
-          (entry.duration_seconds == null ? breakSeconds : 0),
+          (entry.ended_at
+            ? 0
+            : getLiveWorkedSeconds(
+                {
+                  startedAt: entry.started_at,
+                  breakSeconds: entry.break_seconds,
+                  pausedAt: entry.paused_at,
+                },
+                Date.now(),
+              ))),
       );
       const day = days.find((d) => d.date === key);
       if (day) day.seconds += seconds;
@@ -555,18 +576,24 @@ export const getTaskTotals = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("time_entries")
-      .select("task_id, duration_seconds, started_at, ended_at, auto_stopped")
+      .select("task_id, duration_seconds, started_at, ended_at, break_seconds, paused_at, auto_stopped")
       .eq("user_id", context.userId);
 
     if (error) throw new Error(error.message);
 
     const totals: Record<string, { totalSeconds: number; entryCount: number; hasAutoStopped: boolean }> = {};
     for (const entry of data ?? []) {
-      const seconds =
-        entry.duration_seconds ??
+      const seconds = entry.duration_seconds ??
         (entry.ended_at
           ? 0
-          : Math.round((Date.now() - new Date(entry.started_at).getTime()) / 1000));
+          : getLiveWorkedSeconds(
+              {
+                startedAt: entry.started_at,
+                breakSeconds: entry.break_seconds,
+                pausedAt: entry.paused_at,
+              },
+              Date.now(),
+            ));
       const current = totals[entry.task_id] ?? { totalSeconds: 0, entryCount: 0, hasAutoStopped: false };
       current.totalSeconds += seconds;
       current.entryCount += 1;
@@ -599,13 +626,21 @@ export const getTaskDetail = createServerFn({ method: "GET" })
 
     if (error) throw new Error(error.message);
 
-    const totalSeconds = (entries ?? []).reduce(
-      (sum, e) =>
-        sum +
-        (e.duration_seconds ??
-          (e.ended_at ? 0 : Math.round((Date.now() - new Date(e.started_at).getTime()) / 1000))),
-      0,
-    );
+    const nowMs = Date.now();
+    const totalSeconds = (entries ?? []).reduce((sum, entry) => {
+      const seconds = entry.duration_seconds ??
+        (entry.ended_at
+          ? 0
+          : getLiveWorkedSeconds(
+              {
+                startedAt: entry.started_at,
+                breakSeconds: entry.break_seconds,
+                pausedAt: entry.paused_at,
+              },
+              nowMs,
+            ));
+      return sum + seconds;
+    }, 0);
 
     return { task, entries: entries ?? [], totalSeconds };
   });
@@ -616,7 +651,7 @@ export const getDailyReport = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     let query = context.supabase
       .from("time_entries")
-      .select("started_at, ended_at, duration_seconds, break_seconds, task_id, tasks(name, project_id)")
+      .select("started_at, ended_at, duration_seconds, break_seconds, paused_at, task_id, tasks(name, project_id)")
       .eq("user_id", context.userId)
       .order("started_at", { ascending: false });
 
@@ -637,12 +672,22 @@ export const getDailyReport = createServerFn({ method: "GET" })
       { date: string; totalSeconds: number; breakSeconds: number; tasks: Map<string, { taskId: string; taskName: string; projectName: string | null; totalSeconds: number; breakSeconds: number; entryCount: number }> }
     >();
 
+    const nowMs = Date.now();
     for (const entry of entries ?? []) {
       const started = new Date(entry.started_at);
       const date = `${started.getFullYear()}-${String(started.getMonth() + 1).padStart(2, "0")}-${String(started.getDate()).padStart(2, "0")}`;
       const seconds =
         entry.duration_seconds ??
-        (entry.ended_at ? 0 : Math.round((Date.now() - started.getTime()) / 1000));
+        (entry.ended_at
+          ? 0
+          : getLiveWorkedSeconds(
+              {
+                startedAt: entry.started_at,
+                breakSeconds: entry.break_seconds,
+                pausedAt: entry.paused_at,
+              },
+              nowMs,
+            ));
 
       const joined = entry as unknown as { tasks: { name: string; project_id: string | null } | null };
       const taskName = joined.tasks?.name ?? "Unknown task";
@@ -650,7 +695,11 @@ export const getDailyReport = createServerFn({ method: "GET" })
         ? projectNames.get(joined.tasks.project_id) ?? null
         : null;
 
-      const breakSeconds = entry.break_seconds ?? 0;
+      const breakSeconds =
+        (entry.break_seconds ?? 0) +
+        (!entry.ended_at && entry.paused_at
+          ? Math.max(0, Math.round((nowMs - new Date(entry.paused_at).getTime()) / 1000))
+          : 0);
       const day = days.get(date) ?? { date, totalSeconds: 0, breakSeconds: 0, tasks: new Map() };
       day.totalSeconds += seconds;
       day.breakSeconds += breakSeconds;
@@ -708,13 +757,19 @@ export const resumeTimeEntry = createServerFn({ method: "POST" })
     if (fetchError) throw new Error(fetchError.message);
     if (!entry?.paused_at) return { success: true };
 
+    const resumedAt = new Date();
     const breakSeconds =
       (entry.break_seconds ?? 0) +
-      Math.max(0, Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000));
+      Math.max(0, Math.round((resumedAt.getTime() - new Date(entry.paused_at).getTime()) / 1000));
 
     const { error } = await context.supabase
       .from("time_entries")
-      .update({ break_seconds: breakSeconds, paused_at: null, pause_minutes: null })
+      .update({
+        break_seconds: breakSeconds,
+        paused_at: null,
+        pause_minutes: null,
+        continuous_work_started_at: resumedAt.toISOString(),
+      })
       .eq("id", data.entryId)
       .eq("user_id", context.userId);
 
@@ -876,50 +931,76 @@ export const updateWorkLimits = createServerFn({ method: "POST" })
     return { success: true };
   });
 
+export const resetContinuousWork = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => entryIdSchema.parse(data))
+  .handler(async ({ context, data }) => {
+    const continuousWorkStartedAt = new Date().toISOString();
+    const { data: updated, error } = await context.supabase
+      .from("time_entries")
+      .update({ continuous_work_started_at: continuousWorkStartedAt })
+      .eq("id", data.entryId)
+      .eq("user_id", context.userId)
+      .is("ended_at", null)
+      .is("paused_at", null)
+      .select("id")
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!updated) throw new Error("Active session is no longer available");
+    return { continuousWorkStartedAt };
+  });
+
 export const autoStopTimeEntry = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data) => entryIdSchema.parse(data))
   .handler(async ({ context, data }) => {
     const { data: entry, error: fetchError } = await context.supabase
       .from("time_entries")
-      .select("started_at, break_seconds, paused_at")
+      .select("started_at, continuous_work_started_at, break_seconds, paused_at")
       .eq("id", data.entryId)
       .eq("user_id", context.userId)
       .is("ended_at", null)
       .maybeSingle();
 
     if (fetchError) throw new Error(fetchError.message);
-    if (!entry) return { success: true };
+    if (!entry || entry.paused_at) return { success: true, stopped: false };
 
-    const endedAt = new Date().toISOString();
-    let breakSeconds = entry.break_seconds ?? 0;
-    if (entry.paused_at) {
-      breakSeconds += Math.max(
-        0,
-        Math.round((Date.now() - new Date(entry.paused_at).getTime()) / 1000),
-      );
-    }
-    const duration = Math.max(
-      0,
-      Math.round((new Date(endedAt).getTime() - new Date(entry.started_at).getTime()) / 1000) -
-        breakSeconds,
+    const { data: settings } = await context.supabase
+      .from("app_settings")
+      .select("max_session_minutes, grace_minutes")
+      .eq("id", true)
+      .maybeSingle();
+    const autoStop = getAutoStopDetails(
+      {
+        startedAt: entry.started_at,
+        continuousWorkStartedAt: entry.continuous_work_started_at,
+        breakSeconds: entry.break_seconds,
+        pausedAt: entry.paused_at,
+      },
+      (settings?.max_session_minutes ?? 240) * 60,
+      (settings?.grace_minutes ?? 5) * 60,
     );
+    if (!autoStop) return { success: true, stopped: false };
 
-    const { error } = await context.supabase
+    const { data: stoppedEntry, error } = await context.supabase
       .from("time_entries")
       .update({
-        ended_at: endedAt,
-        duration_seconds: duration,
-        break_seconds: breakSeconds,
+        ended_at: autoStop.endedAt,
+        duration_seconds: autoStop.durationSeconds,
         paused_at: null,
         pause_minutes: null,
         auto_stopped: true,
       })
       .eq("id", data.entryId)
-      .eq("user_id", context.userId);
+      .eq("user_id", context.userId)
+      .is("ended_at", null)
+      .is("paused_at", null)
+      .select("id")
+      .maybeSingle();
 
     if (error) throw new Error(error.message);
-    return { success: true };
+    return { success: true, stopped: Boolean(stoppedEntry) };
   });
 
 export const clearAutoStopFlag = createServerFn({ method: "POST" })
@@ -1003,7 +1084,7 @@ export const getSessionSchedule = createServerFn({ method: "GET" })
     return (entries ?? []).map((entry, index) => {
       const task = taskMap.get(entry.task_id);
       const project = task?.project_id ? projectMap.get(task.project_id) ?? null : null;
-      const seconds = Math.max((entry.duration_seconds ?? 0) - (entry.break_seconds ?? 0), 0);
+      const seconds = Math.max(entry.duration_seconds ?? 0, 0);
       cumulative += seconds;
       return {
         index: index + 1,

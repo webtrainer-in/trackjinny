@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -23,6 +23,7 @@ import {
   setTaskCompleted,
   getWorkLimits,
   autoStopTimeEntry,
+  resetContinuousWork,
   getWeeklySummary,
   setProjectTimezone,
 } from "@/lib/time-tracking.functions";
@@ -87,6 +88,7 @@ import {
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { TimezoneSelect } from "@/components/timezone-select";
+import { getContinuousWorkSeconds } from "@/lib/time-tracking.logic";
 
 type TaskRow = Awaited<ReturnType<typeof getTasks>>[number];
 type ProjectRow = Awaited<ReturnType<typeof getProjects>>[number];
@@ -196,7 +198,6 @@ function DashboardPage() {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseMinutes, setPauseMinutes] = useState("5");
   const [defaultBreak, setDefaultBreak] = useState("5");
-  const [continuousBase, setContinuousBase] = useState(0);
   const [limitOpen, setLimitOpen] = useState(false);
   const [limitDeadline, setLimitDeadline] = useState<number | null>(null);
 
@@ -228,6 +229,7 @@ function DashboardPage() {
   const completeTaskFn = useServerFn(setTaskCompleted);
   const fetchWorkLimits = useServerFn(getWorkLimits);
   const autoStopFn = useServerFn(autoStopTimeEntry);
+  const resetContinuousWorkFn = useServerFn(resetContinuousWork);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -372,6 +374,9 @@ function DashboardPage() {
     mutationFn: (vars: { entryId: string; minutes: number }) => pauseEntryFn({ data: vars }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+      queryClient.invalidateQueries({ queryKey: ["today-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["weekly-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["task-totals"] });
       setPauseOpen(false);
     },
   });
@@ -379,7 +384,6 @@ function DashboardPage() {
   const resumeMutation = useMutation({
     mutationFn: (vars: { entryId: string }) => resumeEntryFn({ data: vars }),
     onSuccess: () => {
-      setContinuousBase(activeDurationRef.current);
       setLimitOpen(false);
       setLimitDeadline(null);
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
@@ -396,7 +400,14 @@ function DashboardPage() {
   });
 
   const active = activeEntryQuery.data as unknown as
-    | { id: string; started_at: string; break_seconds: number | null; paused_at: string | null; pause_minutes: number | null }
+    | {
+        id: string;
+        started_at: string;
+        continuous_work_started_at: string | null;
+        break_seconds: number | null;
+        paused_at: string | null;
+        pause_minutes: number | null;
+      }
     | null
     | undefined;
 
@@ -423,40 +434,70 @@ function DashboardPage() {
 
   const autoStopMutation = useMutation({
     mutationFn: (vars: { entryId: string }) => autoStopFn({ data: vars }),
-    onSuccess: () => {
+    onSuccess: ({ stopped }) => {
+      if (!stopped) {
+        queryClient.invalidateQueries({ queryKey: ["active-entry"] });
+        setLimitDeadline(Date.now() + 1000);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ["active-entry"] });
       queryClient.invalidateQueries({ queryKey: ["today-summary"] });
       queryClient.invalidateQueries({ queryKey: ["recent-entries"] });
       queryClient.invalidateQueries({ queryKey: ["task-totals"] });
       setLimitOpen(false);
       setLimitDeadline(null);
-      toast.error("Timer stopped automatically — no break was taken. Check and correct the hours.");
+      toast.error("Timer stopped automatically after the work limit. Check and correct the recorded hours.");
     },
   });
 
   const maxSessionSeconds = (workLimitsQuery.data?.maxSessionMinutes ?? 240) * 60;
   const graceSeconds = (workLimitsQuery.data?.graceMinutes ?? 5) * 60;
-  const continuousSeconds = Math.max(0, activeDuration - continuousBase);
+  const continuousSeconds = active?.started_at
+    ? getContinuousWorkSeconds(
+        {
+          startedAt: active.started_at,
+          continuousWorkStartedAt: active.continuous_work_started_at,
+          pausedAt: active.paused_at,
+        },
+        now,
+      )
+    : 0;
   const limitReached = Boolean(active?.id && !active.paused_at && continuousSeconds >= maxSessionSeconds);
   const graceRemaining = limitDeadline ? Math.max(0, Math.round((limitDeadline - now) / 1000)) : 0;
 
-  const activeDurationRef = useRef(activeDuration);
-  activeDurationRef.current = activeDuration;
+  const resetContinuousWorkMutation = useMutation({
+    mutationFn: (vars: { entryId: string }) => resetContinuousWorkFn({ data: vars }),
+    onSuccess: ({ continuousWorkStartedAt }, vars) => {
+      queryClient.setQueryData<Awaited<ReturnType<typeof getActiveTimeEntry>>>(
+        ["active-entry"],
+        (current) => {
+        if (!current || current.id !== vars.entryId) return current;
+        return { ...current, continuous_work_started_at: continuousWorkStartedAt };
+        },
+      );
+      setLimitOpen(false);
+      setLimitDeadline(null);
+    },
+    onError: () => toast.error("Could not save your choice to continue working."),
+  });
 
-  // Reset the continuous counter whenever a new session starts.
+  // Reset warning state when a new session or continuous-work interval begins.
   useEffect(() => {
-    setContinuousBase(0);
     setLimitOpen(false);
     setLimitDeadline(null);
-  }, [active?.id]);
+  }, [active?.id, active?.continuous_work_started_at]);
 
   // Warn once the configured limit is crossed, then auto-stop after the grace period.
   useEffect(() => {
     if (!limitReached) return;
     if (limitDeadline !== null) return;
     setLimitOpen(true);
-    setLimitDeadline(Date.now() + graceSeconds * 1000);
-  }, [limitReached, limitDeadline, graceSeconds]);
+    const intervalStartedAt = active?.continuous_work_started_at ?? active?.started_at;
+    if (!intervalStartedAt) return;
+    setLimitDeadline(
+      new Date(intervalStartedAt).getTime() + (maxSessionSeconds + graceSeconds) * 1000,
+    );
+  }, [limitReached, limitDeadline, graceSeconds, maxSessionSeconds, active?.continuous_work_started_at, active?.started_at]);
 
   useEffect(() => {
     if (!limitOpen || !limitDeadline || !active?.id) return;
@@ -950,11 +991,10 @@ function DashboardPage() {
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
             <AlertDialogAction
+              disabled={resetContinuousWorkMutation.isPending || !active?.id}
               onClick={(e) => {
                 e.preventDefault();
-                setContinuousBase(activeDuration);
-                setLimitOpen(false);
-                setLimitDeadline(null);
+                if (active?.id) resetContinuousWorkMutation.mutate({ entryId: active.id });
               }}
             >
               Yes, keep working

@@ -10,3 +10,5 @@
 <!-- LOVABLE:END -->
 
 Database schema changes must use Lovable Database migrations, with generated Drizzle migration records versioned so applied changes remain reproducible.
+
+Persist each uninterrupted work interval's start on its time entry so server-side limits survive browser refreshes.

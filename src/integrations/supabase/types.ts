@@ -138,6 +138,7 @@ export type Database = {
         Row: {
           auto_stopped: boolean
           break_seconds: number
+          continuous_work_started_at: string | null
           created_at: string
           duration_seconds: number | null
           ended_at: string | null
@@ -154,6 +155,7 @@ export type Database = {
         Insert: {
           auto_stopped?: boolean
           break_seconds?: number
+          continuous_work_started_at?: string | null
           created_at?: string
           duration_seconds?: number | null
           ended_at?: string | null
@@ -169,6 +171,7 @@ export type Database = {
         Update: {
           auto_stopped?: boolean
           break_seconds?: number
+          continuous_work_started_at?: string | null
           created_at?: string
           duration_seconds?: number | null
           ended_at?: string | null
